@@ -50,6 +50,14 @@ flowchart LR
 
 Choose the identity provider, storage, data protection keys and database before creating permanent accounts. Changing an origin or connection string does not move identities or files. Follow the [deployment checklist](docs/hosting.md) for a persistent installation.
 
+## Forks and branding
+
+You can fork the repository, build locally and contribute without renaming anything. If you distribute your own app or offer a separate service, please use a distinct name and logo. You can say “based on Kanban Tasker” without presenting your version as official.
+
+For a Windows release, use your own package identity, signing certificate and callback scheme. For a hosted API, identify the operator and publish your own support and privacy links.
+
+The [MIT license](LICENSE.txt) covers the original code and neutral sample artwork. Keep the copyright and license notices. The official Kanban Tasker name and logo are separate from the sample artwork. This guidance does not add conditions to the MIT license.
+
 ## Contribute
 
 See [Contributing](CONTRIBUTING.md) for the review process, [Support](SUPPORT.md) for troubleshooting reports and [Security](SECURITY.md) for private reporting. Keep account data, tokens, generated credentials and private logs out of issues.
