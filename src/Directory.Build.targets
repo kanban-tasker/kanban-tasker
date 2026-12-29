@@ -1,0 +1,29 @@
+<Project>
+  <!-- Give release symbols a stable source root. Preserve a caller's explicit mapping. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(PathMap)' == ''">
+    <!-- Source Link writes its own document map, so normalize it too in Git checkouts.
+         An archive lacks a Git source root and still needs an explicit compiler map. -->
+    <DeterministicSourcePaths Condition="Exists('$(MSBuildThisFileDirectory)..\.git')">true</DeterministicSourcePaths>
+    <PathMap Condition="'$(DeterministicSourcePaths)' != 'true' or !Exists('$(MSBuildThisFileDirectory)..\.git')">$(MSBuildThisFileDirectory)=/_/src/</PathMap>
+  </PropertyGroup>
+
+  <!-- An analyzer can copy the build_property value into compiled strings.
+       Keep MSBuild's real ProjectDir for resolving files and XAML tooling. -->
+  <Target Name="OmitReleaseProjectDirectory"
+          BeforeTargets="GenerateMSBuildEditorConfigFileCore"
+          Condition="'$(Configuration)' == 'Release' and '$(MSBuildProjectName)' == 'KanbanTasker.WinUI'">
+    <ItemGroup>
+      <CompilerVisibleProperty Remove="ProjectDir" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Sentry 7 generates one absolute directory attribute outside Roslyn's
+       path mapping. Only omit that generated file in packaged application builds. -->
+  <Target Name="OmitReleaseSentryProjectDirectory"
+          AfterTargets="WriteSentryAttributes"
+          Condition="'$(Configuration)' == 'Release' and '$(MSBuildProjectName)' == 'KanbanTasker.WinUI'">
+    <ItemGroup>
+      <Compile Remove="$(IntermediateOutputPath)$(SentryAttributesFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

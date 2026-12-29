@@ -37,7 +37,6 @@ This table covers direct declarations, tests and build inputs. The [license and 
 | `CommunityToolkit.WinUI.Controls.SettingsControls` | 8.2.251219 | Project | MIT |
 | `DocumentFormat.OpenXml` | 3.3.0 | Project | MIT |
 | `Google.Apis.Auth` | 1.75.0 | Project | Apache-2.0 |
-| `JsonSchema.Net` | 9.4.1 | Test | Package license file |
 | `MailKit` | 4.17.0 | Project | MIT |
 | `MaxMind.GeoIP2` | 6.1.0 | Project | Apache-2.0 |
 | `Microsoft.AspNetCore.Authentication.OpenIdConnect` | 10.0.14 | Project | MIT |
