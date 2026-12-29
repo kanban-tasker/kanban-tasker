@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.3.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KanbanTasker.AI.Abstractions\KanbanTasker.AI.Abstractions.csproj" />
+    <ProjectReference Include="..\KanbanTasker.Api.Client\KanbanTasker.Api.Client.csproj" />
+    <ProjectReference Include="..\KanbanTasker.Shared\KanbanTasker.Shared.csproj" />
+  </ItemGroup>
+</Project>

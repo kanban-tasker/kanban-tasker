@@ -1,0 +1,21 @@
+<Solution>
+  <Project Path="src/KanbanTasker.AI.Abstractions/KanbanTasker.AI.Abstractions.csproj" />
+  <Project Path="src/KanbanTasker.AI.OpenAI/KanbanTasker.AI.OpenAI.csproj" />
+  <Project Path="src/KanbanTasker.Api/KanbanTasker.Api.csproj" />
+  <Project Path="src/KanbanTasker.Api.Client/KanbanTasker.Api.Client.csproj" />
+  <Project Path="src/KanbanTasker.Api.Tests/KanbanTasker.Api.Tests.csproj" />
+  <Project Path="src/KanbanTasker.Application/KanbanTasker.Application.csproj" />
+  <Project Path="src/KanbanTasker.Application.Tests/KanbanTasker.Application.Tests.csproj" />
+  <Project Path="src/KanbanTasker.DataAccess/KanbanTasker.DataAccess.csproj" />
+  <Project Path="src/KanbanTasker.DataAccess.Migrations.Postgres/KanbanTasker.DataAccess.Migrations.Postgres.csproj" />
+  <Project Path="src/KanbanTasker.DataAccess.Migrations.Sqlite/KanbanTasker.DataAccess.Migrations.Sqlite.csproj" />
+  <Project Path="src/KanbanTasker.DataAccess.Migrations.SqlServer/KanbanTasker.DataAccess.Migrations.SqlServer.csproj" />
+  <Project Path="src/KanbanTasker.Diagnostics/KanbanTasker.Diagnostics.csproj" />
+  <Project Path="src/KanbanTasker.Diagnostics.Tests/KanbanTasker.Diagnostics.Tests.csproj" />
+  <Project Path="src/KanbanTasker.Mcp/KanbanTasker.Mcp.csproj" />
+  <Project Path="src/KanbanTasker.Mcp.Tests/KanbanTasker.Mcp.Tests.csproj" />
+  <Project Path="src/KanbanTasker.Presentation/KanbanTasker.Presentation.csproj" />
+  <Project Path="src/KanbanTasker.Presentation.Tests/KanbanTasker.Presentation.Tests.csproj" />
+  <Project Path="src/KanbanTasker.Services/KanbanTasker.Services.csproj" />
+  <Project Path="src/KanbanTasker.Shared/KanbanTasker.Shared.csproj" />
+</Solution>

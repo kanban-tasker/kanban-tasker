@@ -1,0 +1,269 @@
+using System.Net;
+using System.Reflection;
+using KanbanTasker.Api.Client;
+using KanbanTasker.Presentation.Services;
+using KanbanTasker.Presentation.ViewModels;
+using KanbanTasker.Shared.Dto;
+using KanbanTasker.Shared.Models;
+using KanbanTasker.Shared.Services;
+using Xunit;
+
+namespace KanbanTasker.Presentation.Tests;
+
+public sealed partial class ListsViewModelTagTests
+{
+    [Fact]
+    public async Task CatalogAnchorsRetainVisibleWindowAndDoNotReplaceEditorDraft()
+    {
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(new(), source, out _);
+        await model.InitializeAsync();
+        model.OpenCurrentListEditor();
+        model.EditorListNotes = "Unsaved notes";
+        model.RememberVisibleList(1);
+        await model.RefreshListCatalogCommand.ExecuteAsync(null);
+        Assert.Equal(1, source.Anchors.Last());
+        model.RememberVisibleList(99);
+        await model.LoadMoreListsCommand.ExecuteAsync(null);
+        Assert.Equal(1, source.Anchors.Last());
+        Assert.Equal("Unsaved notes", model.EditorListNotes);
+        await model.StartOfListsCommand.ExecuteAsync(null);
+        Assert.Null(source.Anchors.Last());
+        model.RememberVisibleList(1);
+        model.CatalogQuery = "new query";
+        await model.RefreshListCatalogCommand.ExecuteAsync(null);
+        Assert.Null(source.Anchors.Last());
+    }
+    [Fact]
+    public async Task CatalogPagesKeepSummariesSeparateAndHydrateOnlySelectedList()
+    {
+        var source = new CatalogReader();
+        var lists = new FakeListServices();
+        using var model = CreateCatalogModel(lists, source, out _);
+        await model.InitializeAsync();
+        Assert.True(model.UsesCatalogPaging);
+        Assert.Single(model.CatalogPages.Items);
+        Assert.Equal([1], source.MetadataReads);
+        Assert.Equal(4000, model.CurrentList!.Notes.Length);
+        Assert.Equal(0, lists.CatalogReadCount);
+        model.OpenCurrentListEditor();
+        model.EditorListNotes = "Unsaved draft";
+        await model.LoadMoreListsCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { 1, 2 }, model.CatalogPages.Items.Select(list => list.Id));
+        Assert.Single(source.MetadataReads);
+        Assert.Single(model.Lists);
+        Assert.Equal("Unsaved draft", model.EditorListNotes);
+        Assert.Contains("of 2 matching lists", model.CatalogCountText);
+    }
+
+    [Fact]
+    public async Task CatalogSelectionCanOpenAnIdOutsideLoadedPage()
+    {
+        using var model = CreateCatalogModel(new(), new(), out _);
+        await model.InitializeAsync();
+        Assert.True(await model.SelectCatalogListAsync(99));
+        Assert.Equal(99, model.CurrentList!.Id);
+        Assert.Equal(4000, model.SelectedListNotes.Length);
+        Assert.DoesNotContain(model.CatalogPages.Items, row => row.Id == 99);
+    }
+
+    [Fact]
+    public async Task CatalogSearchUsesServerAndKeepsSelectedListDraft()
+    {
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(new(), source, out _);
+        await model.InitializeAsync();
+        model.OpenCurrentListEditor();
+        model.EditorListNotes = "Unsaved";
+        model.CatalogQuery = "Beyond first page";
+        await model.RefreshListCatalogCommand.ExecuteAsync(null);
+        Assert.Equal("Beyond first page", source.Filters.Last().Query);
+        Assert.Equal("active", source.Filters.Last().Archive);
+        Assert.Equal("Unsaved", model.EditorListNotes);
+        Assert.Equal(1, model.CurrentList!.Id);
+    }
+
+    [Fact]
+    public async Task CatalogLateSelectionCannotReplaceNewerSelection()
+    {
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(new(), source, out _);
+        await model.InitializeAsync();
+        var delayed = new TaskCompletionSource<TaskListMetadataDto>();
+        source.Metadata = id => id == 2 ? delayed.Task : Task.FromResult(CatalogReader.Detail(id));
+        var first = model.SelectCatalogListAsync(2);
+        Assert.True(await model.SelectCatalogListAsync(3));
+        delayed.SetResult(CatalogReader.Detail(2));
+        Assert.False(await first);
+        Assert.Equal(3, model.CurrentList!.Id);
+    }
+
+    [Fact]
+    public async Task CatalogLateSelectionCannotPublishAfterSignOut()
+    {
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(new(), source, out var session);
+        await model.InitializeAsync();
+        var delayed = new TaskCompletionSource<TaskListMetadataDto>();
+        source.Metadata = _ => delayed.Task;
+        var read = model.SelectCatalogListAsync(2);
+        session.Id = 99;
+        session.Generation++;
+        session.Changed?.Invoke(null, new(BackendSessionChangeReason.IdentityChanged));
+        delayed.SetResult(CatalogReader.Detail(2));
+        Assert.False(await read);
+        Assert.Null(model.CurrentList);
+        Assert.Empty(model.CatalogPages.Items);
+    }
+
+    [Fact]
+    public async Task ExplicitOlderBackendRetainsLegacyDiscovery()
+    {
+        var lists = new FakeListServices();
+        using var model = CreateCatalogModel(lists, new() { Supported = false }, out _);
+        await model.InitializeAsync();
+        Assert.False(model.UsesCatalogPaging);
+        Assert.Equal(1, lists.CatalogReadCount);
+        Assert.Empty(model.CatalogPages.Items);
+    }
+
+    [Fact]
+    public async Task CatalogCapabilityFailureDoesNotFallBackToUnboundedLegacy()
+    {
+        var lists = new FakeListServices();
+        using var model = CreateCatalogModel(lists, new() { CapabilityError = new KanbanApiException(HttpStatusCode.ServiceUnavailable, "Unavailable") }, out _);
+        await model.InitializeAsync();
+        Assert.True(model.HasLoadError);
+        Assert.Equal(0, lists.CatalogReadCount);
+        Assert.Null(model.CurrentList);
+    }
+
+    [Fact]
+    public async Task CloudCreateUsesOwnedWriterInsteadOfLoadedCatalogOrdering()
+    {
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(new(), source, out _);
+        await model.InitializeAsync();
+        await model.CreateListAsync();
+        var saved = Assert.Single(source.Saves);
+        Assert.Equal(5, saved.Workspace);
+        Assert.Equal(7, saved.Account.AccountId);
+        Assert.Equal(0, saved.Draft.Id);
+        Assert.Equal(0, saved.Draft.SortOrder);
+    }
+
+    [Fact]
+    public async Task LateCloudCreateCannotPublishIntoReplacementAccount()
+    {
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(new(), source, out var session);
+        await model.InitializeAsync();
+        var delayed = new TaskCompletionSource<TaskListDto>();
+        source.Save = _ => delayed.Task;
+        var save = model.CreateListAsync();
+        session.Id = 99;
+        session.Generation++;
+        session.Changed?.Invoke(null, new(BackendSessionChangeReason.IdentityChanged));
+        delayed.SetResult(new() { Id = 101, WorkspaceId = 5, Name = "Old account list" });
+        await save;
+        Assert.Null(model.CurrentList);
+        Assert.Empty(model.Lists);
+        Assert.Empty(model.CatalogPages.Items);
+    }
+
+    [Fact]
+    public async Task AccountChangeAtCommitCannotPublishSuccessfulListWrite()
+    {
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(new(), source, out var session);
+        await model.InitializeAsync();
+        session.BeforeCommit = () =>
+        {
+            session.BeforeCommit = null;
+            session.Id = 99;
+            session.Generation++;
+            session.Changed?.Invoke(null, new(BackendSessionChangeReason.IdentityChanged));
+        };
+        await model.CreateListAsync();
+        Assert.Single(source.Saves);
+        Assert.Null(model.CurrentList);
+        Assert.Empty(model.Lists);
+        Assert.Empty(model.CatalogPages.Items);
+    }
+
+    private static ListsViewModel CreateCatalogModel(FakeListServices lists, CatalogReader reader,
+        out WorkspacesViewModelTests.SessionProxy state)
+    {
+        reader.LegacyLists = lists;
+        var session = DispatchProxy.Create<IBackendSessionService, WorkspacesViewModelTests.SessionProxy>();
+        state = (WorkspacesViewModelTests.SessionProxy)(object)session;
+        return new(lists, new FakeBoardServices(), new FakeWorkspaceSelectionService(), new FakeTagCatalogService(), reader, session);
+    }
+
+    private sealed class CatalogReader : IClientListItemPageReader, IClientListCatalogReader, IClientListMutationService, IClientListDetailReader
+    {
+        public FakeListServices LegacyLists = new();
+        public Task<IReadOnlyList<TaskListDto>> ReadLegacyListsAsync(int workspaceId, ClientBillingAccountContext account, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<TaskListDto>>(LegacyLists.GetLists(includeItems: false));
+        public Task<TaskListItemDto?> ReadItemAsync(int workspaceId, int listId, int itemId, ClientBillingAccountContext account, CancellationToken cancellationToken) =>
+            Task.FromResult(LegacyLists.GetItem(listId, itemId));
+        public bool IsCloudMode => true;
+        public bool Supported { get; init; } = true;
+        public Exception? CapabilityError { get; init; }
+        public List<int> MetadataReads { get; } = [];
+        public List<DiscoveryPageFilters> Filters { get; } = [];
+        public List<int?> Anchors { get; } = [];
+        public Func<int, Task<TaskListMetadataDto>> Metadata { get; set; } = id => Task.FromResult(Detail(id));
+        public List<(int Workspace, TaskListDto Draft, ClientBillingAccountContext Account)> Saves { get; } = [];
+        public Func<TaskListDto, Task<TaskListDto>> Save { get; set; } = draft => Task.FromResult(new TaskListDto
+        {
+            Id = 101, WorkspaceId = 5, Name = draft.Name, Notes = draft.Notes, SortOrder = 101
+        });
+
+        public Task<TaskListDto> SaveListAsync(int workspaceId, TaskListDto list, ClientBillingAccountContext account,
+            CancellationToken cancellationToken)
+        {
+            Saves.Add((workspaceId, list, account));
+            return Save(list);
+        }
+
+        public Task<bool> SupportsCatalogAsync(int workspaceId, ClientBillingAccountContext account, CancellationToken cancellationToken) =>
+            CapabilityError is null ? Task.FromResult(Supported) : Task.FromException<bool>(CapabilityError);
+
+        public Task<PageDto<TaskListSummaryDto>> ReadCatalogAsync(int workspaceId, DiscoveryPageFilters filters,
+            PageRequest page, ClientBillingAccountContext account, CancellationToken cancellationToken,
+            int? anchorListId = null, int? beforeListId = null)
+        {
+            Filters.Add(filters);
+            Anchors.Add(anchorListId);
+            if (ReadWindow is not null) return ReadWindow(page, anchorListId, beforeListId);
+            if (beforeListId.HasValue)
+            {
+                BeforeLists.Add(beforeListId.Value);
+                return Task.FromResult(new PageDto<TaskListSummaryDto>([], null, "v1", 2) { IsAnchoredWindow = true });
+            }
+            var id = page.Cursor is null ? 1 : 2;
+            return Task.FromResult(new PageDto<TaskListSummaryDto>([
+                new(id, workspaceId, $"List {id}", "Truncated preview", "#0C66E4", "List", id, DateTimeOffset.UtcNow, null, null, 200, 30)
+            ], page.Cursor is null ? "next" : null, "v1", 2));
+        }
+
+        public Task<TaskListMetadataDto> ReadMetadataAsync(int workspaceId, int listId, ClientBillingAccountContext account,
+            CancellationToken cancellationToken)
+        {
+            MetadataReads.Add(listId);
+            return Metadata(listId);
+        }
+
+        public static TaskListMetadataDto Detail(int id) =>
+            new(id, 5, $"List {id}", new string('n', 4000), "#0C66E4", "List", id, DateTimeOffset.UtcNow, null, null);
+
+        public List<int> BeforeLists { get; } = [];
+        public Func<PageRequest, int?, int?, Task<PageDto<TaskListSummaryDto>>>? ReadWindow { get; set; }
+
+        public Task<PageDto<TaskListItemDto>> ReadAsync(int workspaceId, int listId, TaskListItemSearchOptions filters,
+            PageRequest page, ClientBillingAccountContext account, CancellationToken cancellationToken,
+            int? anchorItemId = null, int? beforeItemId = null) =>
+            Task.FromResult(new PageDto<TaskListItemDto>([], null, "items", 0));
+    }
+}

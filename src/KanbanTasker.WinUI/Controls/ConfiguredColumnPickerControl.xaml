@@ -1,0 +1,60 @@
+<UserControl
+    x:Class="KanbanTasker.WinUI.Controls.ConfiguredColumnPickerControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters">
+    <UserControl.Resources>
+        <converters:StringNotEmptyToVisibilityConverter x:Key="TextToVisibility" />
+    </UserControl.Resources>
+    <StackPanel Spacing="6">
+        <TextBlock Text="Column" />
+        <Button x:Name="SelectionButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                MinHeight="44" AutomationProperties.Name="Choose a configured column"
+                ToolTipService.ToolTip="{Binding Text, ElementName=SelectionLabel}">
+            <Grid ColumnSpacing="12" MinWidth="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="SelectionLabel" Text="Choose a column"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <FontIcon Grid.Column="1" FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                          Glyph="&#xE70D;" FontSize="12" VerticalAlignment="Center"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+            <Button.Flyout>
+                <Flyout x:Name="ChoicesFlyout" Opened="ChoicesFlyout_Opened" Closed="ChoicesFlyout_Closed">
+                    <StackPanel Width="280" Spacing="8">
+                        <TextBox x:Name="SearchBox" Header="Find a column" />
+                        <Button Content="Search / refresh" MinHeight="44" Click="Refresh_Click" />
+                        <ListView x:Name="ColumnRows" MaxHeight="240" IsItemClickEnabled="True" SelectionMode="None"
+                                  ItemClick="ColumnRows_ItemClick" Loaded="ColumnRows_Loaded" Unloaded="ColumnRows_Unloaded"
+                                  AutomationProperties.Name="Matching configured columns">
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsStackPanel />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid MinHeight="44">
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Name}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="PreviousButton" Content="Earlier columns" MinHeight="44" Click="Previous_Click" />
+                            <Button x:Name="MoreButton" Content="More columns" MinHeight="44" Click="More_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="CountLabel" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="ErrorLabel" TextWrapping="Wrap"
+                                   Visibility="{Binding Text, ElementName=ErrorLabel, Converter={StaticResource TextToVisibility}}"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+    </StackPanel>
+</UserControl>

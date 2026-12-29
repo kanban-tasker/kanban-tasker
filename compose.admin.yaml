@@ -1,0 +1,14 @@
+services:
+  admin:
+    profiles: [admin]
+    build:
+      context: ${BOARDS_ADMIN_DIR:-../kanban-tasker-admin-web}
+      dockerfile: community/Dockerfile
+    volumes:
+      - type: bind
+        source: ${BOARDS_ADMIN_DIR:-../kanban-tasker-admin-web}/community/operator.local
+        target: /usr/share/nginx/html/env-config.js
+        read_only: true
+        bind:
+          create_host_path: false
+    ports: ["127.0.0.1:5176:8080"]

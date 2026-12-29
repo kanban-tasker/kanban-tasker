@@ -1,0 +1,436 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="KanbanTasker.WinUI.Views.BoardsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:behaviors="using:KanbanTasker.WinUI.Behaviors"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters"
+    xmlns:helpers="using:KanbanTasker.WinUI.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:KanbanTasker.WinUI.Views"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:viewModels="using:KanbanTasker.Presentation.ViewModels"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <converters:BooleanToInverseVisibilityConverter x:Key="BooleanToInverseVisibilityConverter" />
+        <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />
+
+        <DataTemplate x:Key="BoardItemTemplate" x:DataType="viewModels:BoardViewModel">
+            <Grid MinHeight="44" Padding="12,4" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    MaxLines="1"
+                    Text="{Binding Board.DisplayName}"
+                    TextTrimming="CharacterEllipsis" />
+                <Button
+                    Grid.Column="1"
+                    MinWidth="0"
+                    Padding="6,2"
+                    Background="Transparent"
+                    BorderThickness="0">
+                    <SymbolIcon Symbol="More" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="Bottom">
+                            <MenuFlyoutItem
+                                Click="EditBoardDetailsMenuItem_Click"
+                                DataContext="{Binding}"
+                                Icon="Edit"
+                                Text="Edit details" />
+                            <MenuFlyoutItem
+                                Click="RenameBoardMenuItem_Click"
+                                DataContext="{Binding}"
+                                Icon="Rename"
+                                Text="Rename" />
+                            <MenuFlyoutItem
+                                Click="DeleteBoardMenuItem_Click"
+                                DataContext="{Binding}"
+                                Icon="Delete"
+                                Text="Delete" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </DataTemplate>
+
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <Grid
+            x:Name="BoardsContentRoot"
+            Grid.Row="0"
+            Margin="24,0,0,0"
+            CornerRadius="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+
+            <Grid
+                Grid.Column="0"
+                CornerRadius="4"
+                Visibility="{x:Bind ViewModel.IsBoardsPaneOpen, Mode=OneWay, Converter={StaticResource BooleanToInverseVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal">
+                    <Button
+                        x:Name="TogglePaneButton"
+                        Width="40"
+                        Height="40"
+                        Margin="0,8,0,0"
+                        AutomationProperties.Name="Expand boards pane"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Click="HidePaneButton_Click"
+                        Padding="0"
+                        ToolTipService.ToolTip="Expand boards pane">
+                        <FontIcon Glyph="&#xE76C;" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Column="1" CornerRadius="4">
+                <SplitView
+                    x:Name="splitView"
+                    CompactPaneLength="48"
+                    CornerRadius="4"
+                    DisplayMode="Inline"
+                    IsPaneOpen="{x:Bind ViewModel.IsBoardsPaneOpen, Mode=OneWay}"
+                    OpenPaneLength="256"
+                    PaneBackground="Transparent">
+                    <SplitView.Pane>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid
+                                    Grid.Row="0"
+                                    Padding="0,8,8,8"
+                                    ColumnSpacing="8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        x:Name="PaneHeader"
+                                        VerticalAlignment="Center"
+                                        FontSize="25"
+                                        FontWeight="SemiBold"
+                                        Text="Boards" />
+                                    <TextBlock
+                                        Grid.Row="1"
+                                        Margin="0,3,0,0"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="Kanban boards" />
+
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="4">
+                                        <Button
+                                            Width="32"
+                                            Height="32"
+                                            AutomationProperties.Name="Create board"
+                                            Click="AddBoardButton_Click"
+                                            Padding="0"
+                                            ToolTipService.ToolTip="Create board">
+                                            <SymbolIcon Symbol="Add" />
+                                        </Button>
+                                        <Button
+                                            Width="32"
+                                            Height="32"
+                                            AutomationProperties.Name="Delete selected boards"
+                                            Click="DeleteSelectedBoardsButton_Click"
+                                            Padding="0"
+                                            ToolTipService.ToolTip="Delete selected boards">
+                                            <SymbolIcon Symbol="Delete" />
+                                        </Button>
+                                        <Button
+                                            x:Name="HidePaneButton"
+                                            Width="32"
+                                            Height="32"
+                                            Margin="4,0,0,0"
+                                            AutomationProperties.Name="Collapse boards pane"
+                                            Click="HidePaneButton_Click"
+                                            Padding="0"
+                                            ToolTipService.ToolTip="Collapse boards pane">
+                                            <FontIcon Glyph="&#xE76B;" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+
+                                <ListView
+                                    x:Name="BoardsListView"
+                                    helpers:IncrementalScroll.Command="{x:Bind ViewModel.LoadMoreBoardsCommand}"
+                                    helpers:IncrementalScroll.PreviousCommand="{x:Bind ViewModel.LoadPreviousBoardsCommand}"
+                                    helpers:IncrementalScroll.HasError="{x:Bind ViewModel.BoardPages.HasError, Mode=OneWay}"
+                                    Grid.Row="1"
+                                    Margin="0,6,8,0"
+                                    VerticalAlignment="Stretch"
+                                    IsItemClickEnabled="True"
+                                    ItemClick="BoardsListView_ItemClick"
+                                    Loaded="BoardsListView_Loaded"
+                                    SelectionChanged="BoardsListView_SelectionChanged"
+                                    ItemTemplate="{StaticResource BoardItemTemplate}"
+                                    ItemsSource="{x:Bind ViewModel.BoardList, Mode=OneWay}"
+                                    SelectedItem="{x:Bind ViewModel.CurrentBoard, Mode=OneWay}"
+                                    SelectionMode="Extended">
+                                    <ListView.Header>
+                                        <TextBox
+                                            Margin="0,4,4,8"
+                                            PlaceholderText="Search all boards"
+                                            AutomationProperties.Name="Search all boards"
+                                            Text="{x:Bind ViewModel.BoardSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Visibility="{x:Bind ViewModel.UsesBoardPaging, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    </ListView.Header>
+                                    <ListView.Footer>
+                                        <StackPanel
+                                            Margin="4,12,4,12"
+                                            Spacing="8"
+                                            Visibility="{x:Bind ViewModel.UsesBoardPaging, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <ProgressRing Width="20" Height="20" HorizontalAlignment="Left"
+                                                IsActive="{x:Bind ViewModel.BoardPages.IsLoading, Mode=OneWay}"
+                                                Visibility="{x:Bind ViewModel.BoardPages.IsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            <TextBlock Text="{x:Bind ViewModel.BoardPages.Error, Mode=OneWay}" TextWrapping="Wrap"
+                                                Visibility="{x:Bind ViewModel.BoardPages.HasError, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            <Button Content="Try again" Command="{x:Bind ViewModel.RefreshBoardPagesCommand}"
+                                                Visibility="{x:Bind ViewModel.BoardPages.HasError, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                        </StackPanel>
+                                    </ListView.Footer>
+                                </ListView>
+
+                                <TextBlock
+                                    Grid.Row="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="No boards yet"
+                                    Visibility="{x:Bind ViewModel.IsBoardListEmpty, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+                                <StackPanel
+                                    Grid.Row="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Spacing="10"
+                                    Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <ProgressRing
+                                        Width="32"
+                                        Height="32"
+                                        HorizontalAlignment="Center"
+                                        IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="Loading boards..." />
+                                </StackPanel>
+
+                                <Button
+                                    Grid.Row="2"
+                                    Margin="0,8,8,12"
+                                    HorizontalAlignment="Stretch"
+                                    Click="AddBoardButton_Click">
+                                    <StackPanel
+                                        HorizontalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="8">
+                                        <SymbolIcon Symbol="Add" />
+                                        <TextBlock Text="New board" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <Border
+                                Grid.Column="1"
+                                Width="1"
+                                Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        </Grid>
+                    </SplitView.Pane>
+
+                    <Grid
+                        Margin="0,0,0,0"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Margin="16,0,16,0">
+                            <InfoBar
+                                Margin="0,12,0,0"
+                                IsClosable="True"
+                                IsOpen="{x:Bind ViewModel.HasNavigationNotice, Mode=OneWay}"
+                                Message="{x:Bind ViewModel.NavigationNotice, Mode=OneWay}"
+                                Severity="Informational"
+                                Title="Reminder unavailable"
+                                Visibility="{x:Bind ViewModel.HasNavigationNotice, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <InfoBar
+                                Margin="0,12,0,0"
+                                IsOpen="{x:Bind ViewModel.HasLoadError, Mode=OneWay}"
+                                Message="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                                Severity="Warning"
+                                Title="Cloud workspace unavailable"
+                                Visibility="{x:Bind ViewModel.HasLoadError, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <InfoBar.ActionButton>
+                                    <Button
+                                        Command="{x:Bind ViewModel.LoadErrorActionCommand, Mode=OneWay}"
+                                        Content="{x:Bind ViewModel.LoadErrorActionText, Mode=OneWay}" />
+                                </InfoBar.ActionButton>
+                            </InfoBar>
+                        </StackPanel>
+
+                        <!--  TODO: Debug issue with TitleBar being draggable only every other onNavigation or tab opening  -->
+                        <!--<muxc:TabView
+                        x:Name="ChatTabView"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        IsAddTabButtonVisible="False"
+                        RightTapped="ChatTabView_RightTapped"
+                        TabCloseRequested="ChatTabView_TabCloseRequested"
+                        Visibility="{x:Bind ViewModel.HasOpenTabs, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />-->
+
+                        <ContentControl
+                            x:Name="BoardContentHost"
+                            Grid.Row="1"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            Visibility="Collapsed" />
+
+                        <Grid
+                            x:Name="BoardContentLoadingPanel"
+                            Grid.Row="1"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            Visibility="Collapsed">
+                            <StackPanel
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Orientation="Vertical"
+                                Spacing="12">
+                                <ProgressRing
+                                    x:Name="BoardContentLoadingRing"
+                                    Width="36"
+                                    Height="36"
+                                    IsActive="True" />
+                                <TextBlock
+                                    x:Name="BoardContentLoadingTitle"
+                                    HorizontalAlignment="Center"
+                                    FontSize="16"
+                                    FontWeight="SemiBold"
+                                    Text="Loading board..." />
+                                <TextBlock
+                                    x:Name="BoardContentLoadingText"
+                                    HorizontalAlignment="Center"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="Columns and cards will appear in a moment." />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid
+                            x:Name="BoardCloudRecoveryPanel"
+                            Grid.Row="1"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            Visibility="Collapsed">
+                            <Border
+                                MaxWidth="520"
+                                Padding="32"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8">
+                                <StackPanel Spacing="16">
+                                    <SymbolIcon
+                                        HorizontalAlignment="Center"
+                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                        Symbol="Contact" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="20"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.CloudRecoveryTitle, Mode=OneWay, FallbackValue='Cloud workspace access needs attention'}"
+                                        TextAlignment="Center"
+                                        TextWrapping="WrapWholeWords" />
+                                    <TextBlock
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind ViewModel.CloudRecoveryText, Mode=OneWay, FallbackValue='Open Account &amp; plan to refresh cloud access, or continue locally on this device.'}"
+                                        TextAlignment="Center"
+                                        TextWrapping="WrapWholeWords" />
+                                    <StackPanel
+                                        HorizontalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="12">
+                                        <Button
+                                            Command="{x:Bind ViewModel.OpenAccountPlanCommand}"
+                                            Style="{StaticResource AccentButtonStyle}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <SymbolIcon Symbol="Contact" />
+                                                <TextBlock Text="Sign in" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Click="ContinueLocallyButton_Click"
+                                            Content="Continue locally" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Grid
+                            x:Name="BoardContentEmptyPanel"
+                            Grid.Row="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+
+                            <StackPanel HorizontalAlignment="Center" Orientation="Vertical">
+                                <TextBlock
+                                    Margin="4"
+                                    HorizontalAlignment="Center"
+                                    FontSize="16"
+                                    FontWeight="Bold"
+                                    Text="Select a board" />
+                                <TextBlock
+                                    Margin="4"
+                                    HorizontalAlignment="Center"
+                                    Text="or" />
+                                <Button
+                                    Margin="8"
+                                    Padding="8"
+                                    HorizontalAlignment="Center"
+                                    Background="Transparent"
+                                    Click="AddBoardButton_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <SymbolIcon Symbol="Add" />
+                                        <TextBlock Margin="12,0,0,0" Text="Create New Board" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                    </Grid>
+                </SplitView>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

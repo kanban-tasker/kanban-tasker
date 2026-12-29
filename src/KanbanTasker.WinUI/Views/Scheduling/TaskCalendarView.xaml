@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="KanbanTasker.WinUI.Views.TaskCalendarView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:agenda="using:KanbanTasker.WinUI.Controls"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters"
+    xmlns:helpers="using:KanbanTasker.WinUI.Helpers"
+    xmlns:models="using:KanbanTasker.Presentation.Models"
+    xmlns:textConverters="using:KanbanTasker.WinUI.Converters.Text"
+    xmlns:views="using:KanbanTasker.WinUI.Views">
+
+    <Page.Resources>
+        <SolidColorBrush x:Key="ListViewItemBackground" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBorderBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBorderBrushPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBorderBrushSelected" Color="Transparent" />
+        <converters:CountToVisibilityConverter x:Key="NonEmptyCount" />
+        <converters:BooleanToVisibilityConverter x:Key="BoolVisibility" />
+        <converters:BooleanToInverseVisibilityConverter x:Key="InverseBoolVisibility" />
+        <converters:CollectionEmptyToVisibilityConverter x:Key="CollectionEmptyToVisibilityConverter" />
+        <converters:InverseCollectionEmptyToVisibilityConverter x:Key="InverseCollectionEmptyToVisibilityConverter" />
+        <textConverters:StringToColorConverter x:Key="PriorityBrushConverter" />
+        <Style x:Key="AgendaTaskListViewItemStyle" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <DataTemplate x:Key="TaskItemTemplate" x:DataType="models:TaskCalendarItem">
+<agenda:AgendaTaskRow Item="{x:Bind}" AgendaPage="Calendar" TaskInvoked="AgendaTask_Invoked" />
+</DataTemplate>
+    </Page.Resources>
+
+    <SplitView x:Name="AgendaSplitView"
+        DisplayMode="Inline"
+        IsPaneOpen="{Binding TaskEditor.IsOpen, Mode=OneWay}"
+        OpenPaneLength="560"
+        PanePlacement="Right">
+        <SplitView.Pane>
+            <views:AgendaTaskEditorView DataContext="{Binding TaskEditor}" />
+        </SplitView.Pane>
+
+        <Grid
+            x:Name="CalendarRootGrid"
+            Padding="24,8,24,24"
+            RowSpacing="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition />
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="CalendarHeaderGrid" RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="CalendarHeaderTitle" Spacing="3">
+                    <TextBlock
+                        FontSize="24"
+                        FontWeight="SemiBold"
+                        Text="Task Calendar" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Plan due dates and watch what is coming up." TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel
+                    x:Name="CalendarHeaderActions"
+                    Grid.Column="1"
+                    Margin="16,0,0,0"
+                    HorizontalAlignment="Right"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Bottom">
+                    <agenda:AgendaDisplaySelector AgendaPage="Calendar" VerticalAlignment="Bottom" />
+                    <Button
+                        x:Name="AddTaskButton"
+                        Padding="12,6"
+                        VerticalAlignment="Bottom"
+                        Click="AddTaskButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Add" />
+                            <TextBlock x:Name="AddTaskLabel" Text="Add task" />
+                        </StackPanel>
+                    </Button>
+                    <ToggleButton
+                        x:Name="FullScreenToggle"
+                        Padding="12,6"
+                        VerticalAlignment="Bottom"
+                        Click="FullScreenToggle_Click"
+                        ToolTipService.ToolTip="Full screen calendar">
+                        <SymbolIcon Symbol="FullScreen" />
+                    </ToggleButton>
+                </StackPanel>
+            </Grid>
+
+            <ScrollViewer
+                Grid.Row="1"
+                x:Name="CalendarBodyScroller"
+                ViewChanged="CalendarBodyScroller_ViewChanged"
+                SizeChanged="CalendarBodyScroller_SizeChanged"
+                HorizontalContentAlignment="Stretch"
+                HorizontalScrollBarVisibility="Disabled"
+                HorizontalScrollMode="Disabled"
+                VerticalScrollBarVisibility="Auto"
+                VerticalScrollMode="Auto">
+                <Grid
+                    x:Name="CalendarBodyGrid"
+                    ColumnSpacing="20"
+                    RowSpacing="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="CalendarBodyLeftColumn" Width="360" />
+                        <ColumnDefinition x:Name="CalendarBodyRightColumn" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel
+                        x:Name="CalendarLeftColumn"
+                        Grid.Row="0"
+                        Grid.Column="0"
+                        MinWidth="0"
+                        Spacing="16">
+                        <Border
+                            x:Name="CalendarCard"
+                            Padding="16"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <StackPanel Spacing="8">
+                            <TextBlock
+                                x:Name="CalendarClockText"
+                                HorizontalAlignment="Right"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{Binding ClockText, Mode=OneWay}" />
+                            <CalendarView
+                                x:Name="TaskDatePicker"
+                                HorizontalAlignment="Stretch"
+                                MinWidth="0"
+                                SelectedDatesChanged="CalendarView_SelectedDatesChanged"
+                                SelectionMode="Single" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border
+                            x:Name="TodayCard"
+                            Padding="16"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <Grid RowSpacing="12">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition />
+                                </Grid.RowDefinitions>
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <SymbolIcon Symbol="Calendar" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" FontSize="16" FontWeight="SemiBold" Text="Today" />
+                                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding TodayTaskCountText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Text="Nothing due today" TextWrapping="Wrap"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Visibility="{Binding ShowTodayEmptyState, Converter={StaticResource BoolVisibility}}" />
+                                <ListView
+                                    x:Name="TodayTasksListView"
+                                    helpers:IncrementalScroll.Command="{Binding LoadMoreTodayCommand}"
+                                    helpers:IncrementalScroll.PreviousCommand="{Binding LoadPreviousTodayCommand}"
+                                    helpers:IncrementalScroll.HasError="{Binding TodayPages.HasError}"
+                                    Visibility="{Binding ShowTodayTaskList, Converter={StaticResource BoolVisibility}}"
+                                    Grid.Row="1"
+                                    MaxHeight="360"
+                                    IsItemClickEnabled="False"
+                                    ItemClick="TodayTasksListView_ItemClick"
+                                    ItemContainerStyle="{StaticResource AgendaTaskListViewItemStyle}"
+                                    ItemTemplate="{StaticResource TaskItemTemplate}"
+                                    ItemsSource="{Binding TodayTasks, Mode=OneWay}"
+                                    Margin="0,0,12,0"
+                                    Padding="0,0,12,0"
+                                    SelectedItem="{Binding SelectedTask, Mode=TwoWay}">
+                                    <ListView.Footer>
+                                        <StackPanel Spacing="8" Padding="0,12" Visibility="{Binding TodayPages.HasStatus, Converter={StaticResource BoolVisibility}}">
+                                            <TextBlock Text="{Binding TodayPages.Error}" TextWrapping="Wrap"
+                                                Visibility="{Binding TodayPages.HasError, Converter={StaticResource BoolVisibility}}" />
+                                            <ProgressRing IsActive="{Binding TodayPages.IsLoading}" Width="24" Height="24" HorizontalAlignment="Left"
+                                                Visibility="{Binding TodayPages.IsLoading, Converter={StaticResource BoolVisibility}}" />
+                                            <Button Content="Try again" Command="{Binding RefreshAgendaCommand}"
+                                                Visibility="{Binding TodayPages.HasError, Converter={StaticResource BoolVisibility}}" />
+                                        </StackPanel>
+                                    </ListView.Footer>
+                                </ListView>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <Border
+                        x:Name="SelectedDayCard"
+                        Grid.Row="0"
+                        Grid.Column="1"
+                        Grid.RowSpan="2"
+                        VerticalAlignment="Top"
+                        MinWidth="0"
+                        Padding="16"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <Grid RowSpacing="12">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid ColumnSpacing="10" RowSpacing="4">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <SymbolIcon Symbol="CalendarDay" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Column="1" FontSize="18" FontWeight="SemiBold" Text="{Binding SelectedDateHeading}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Column="1" Grid.Row="1" Text="{Binding SelectedDateTaskCountText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                            <StackPanel Grid.Row="1" Spacing="12"
+                                Visibility="{Binding ShowSelectedDateEmptyState, Converter={StaticResource BoolVisibility}}">
+                                <TextBlock Text="No tasks due on this day" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Button Click="AddTaskButton_Click" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal" Spacing="8"><SymbolIcon Symbol="Add" /><TextBlock Text="Add task" /></StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <InfoBar Grid.Row="1" IsOpen="{Binding HasLoadError}" IsClosable="False" Severity="Warning"
+                                Title="Tasks unavailable" Message="{Binding LoadErrorMessage}"
+                                Visibility="{Binding HasLoadError, Converter={StaticResource BoolVisibility}}">
+                                <InfoBar.ActionButton>
+                                    <Button Content="Try again" Command="{Binding RefreshAgendaCommand}" />
+                                </InfoBar.ActionButton>
+                            </InfoBar>
+                            <ProgressRing Grid.Row="1" Width="24" Height="24" IsActive="{Binding ShowSelectedDateLoading}"
+                                AutomationProperties.Name="Loading tasks"
+                                Visibility="{Binding ShowSelectedDateLoading, Converter={StaticResource BoolVisibility}}" />
+                            <ListView
+                                x:Name="SelectedDateTasksListView"
+                                helpers:IncrementalScroll.Command="{Binding LoadMoreDateCommand}"
+                                helpers:IncrementalScroll.PreviousCommand="{Binding LoadPreviousDateCommand}"
+                                helpers:IncrementalScroll.HasError="{Binding DatePages.HasError}"
+                                Visibility="{Binding ShowSelectedDateTaskList, Converter={StaticResource BoolVisibility}}"
+                                Grid.Row="1"
+                                MaxHeight="640"
+                                IsItemClickEnabled="False"
+                                ItemClick="SelectedDateTasksListView_ItemClick"
+                                ItemContainerStyle="{StaticResource AgendaTaskListViewItemStyle}"
+                                ItemTemplate="{StaticResource TaskItemTemplate}"
+                                ItemsSource="{Binding SelectedDateTasks, Mode=OneWay}"
+                                Margin="0,0,12,0"
+                                Padding="0,0,12,0"
+                                SelectedItem="{Binding SelectedTask, Mode=TwoWay}">
+                                <ListView.Footer>
+                                    <StackPanel Spacing="8" Padding="0,12" Visibility="{Binding DatePages.HasStatus, Converter={StaticResource BoolVisibility}}">
+                                        <TextBlock Text="{Binding DatePages.Error}" TextWrapping="Wrap"
+                                            Visibility="{Binding DatePages.HasError, Converter={StaticResource BoolVisibility}}" />
+                                        <ProgressRing IsActive="{Binding DatePages.IsLoading}" Width="24" Height="24" HorizontalAlignment="Left"
+                                            Visibility="{Binding DatePages.IsLoading, Converter={StaticResource BoolVisibility}}" />
+                                        <Button Content="Try again" Command="{Binding RefreshAgendaCommand}"
+                                            Visibility="{Binding DatePages.HasError, Converter={StaticResource BoolVisibility}}" />
+                                    </StackPanel>
+                                </ListView.Footer>
+                            </ListView>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </SplitView>
+</Page>

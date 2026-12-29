@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="KanbanTasker.WinUI.Views.LegacyMigrationDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:appearance="using:KanbanTasker.WinUI.Behaviors"
+    appearance:DialogTheme.FollowWindow="True"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters"
+    CornerRadius="12"
+    Title="Welcome back — import your Kanban Tasker data?"
+    PrimaryButtonText="Import"
+    SecondaryButtonText="Not now"
+    CloseButtonText="Don't ask again">
+    <ContentDialog.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </ContentDialog.Resources>
+    <StackPanel MinWidth="420" Spacing="12">
+        <TextBlock Text="An older Kanban Tasker database was found. Importing copies your old boards, columns, tasks, dates, priorities, and tags into the new local database." TextWrapping="WrapWholeWords" />
+        <Border Padding="12" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="6">
+            <StackPanel Spacing="4">
+                <TextBlock FontWeight="SemiBold" Text="Source" />
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind SourcePath, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+            </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="10">
+            <ProgressRing
+                Width="20"
+                Height="20"
+                IsActive="{x:Bind IsBusy, Mode=OneWay}"
+                Visibility="{x:Bind IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+            <TextBlock VerticalAlignment="Center" Text="{x:Bind StatusText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+        </StackPanel>
+        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="The old database is never modified. Kanban Tasker creates safety backups before importing." TextWrapping="WrapWholeWords" />
+    </StackPanel>
+</ContentDialog>

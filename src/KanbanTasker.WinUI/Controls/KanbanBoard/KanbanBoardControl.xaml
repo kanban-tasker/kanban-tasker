@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="KanbanTasker.WinUI.Controls.KanbanBoard.KanbanBoardControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:KanbanTasker.WinUI.Controls.KanbanBoard"
+    xmlns:helpers="using:KanbanTasker.WinUI.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:models="using:KanbanTasker.Presentation.Models.KanbanBoard"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:Name="Root"
+    mc:Ignorable="d">
+
+    <Grid
+        x:Name="BoardSurface"
+        Background="Transparent"
+        SizeChanged="BoardSurface_SizeChanged">
+        <ScrollViewer
+            x:Name="BoardScrollViewer"
+            helpers:IncrementalScroll.Command="{Binding LoadMoreColumnsCommand, ElementName=Root}"
+            helpers:IncrementalScroll.PreviousCommand="{Binding LoadPreviousColumnsCommand, ElementName=Root}"
+            helpers:IncrementalScroll.PassUserIntent="True"
+            helpers:IncrementalScroll.HasError="{Binding HasColumnPagingError, ElementName=Root}"
+            helpers:IncrementalScroll.Horizontal="True"
+            ViewChanged="BoardScrollViewer_ViewChanged"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            ZoomMode="Disabled">
+            <ItemsRepeater
+                x:Name="ColumnsRepeater"
+                ElementPrepared="ColumnsRepeater_ElementPrepared"
+                ItemsSource="{Binding ColumnsSource, ElementName=Root}">
+                <ItemsRepeater.Layout>
+                    <StackLayout Orientation="Horizontal" Spacing="12" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="models:KanbanBoardColumn">
+                        <controls:KanbanColumnControl Column="{Binding}" />
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -1,0 +1,63 @@
+using KanbanTasker.Shared.Dto;
+using KanbanTasker.Shared.Models;
+
+namespace KanbanTasker.Application.Kanban;
+
+public partial interface IWorkspaceKanbanService
+{
+    Task<IReadOnlyList<BoardDto>> GetBoardsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BoardDto>> GetBoardsAsync(int workspaceId, CancellationToken cancellationToken = default);
+    Task<BoardDto?> GetBoardAsync(int boardId, CancellationToken cancellationToken = default);
+    Task<BoardDto?> GetBoardAsync(int workspaceId, int boardId, CancellationToken cancellationToken = default);
+    Task<BoardDto> SaveBoardAsync(BoardDto board, CancellationToken cancellationToken = default);
+    Task<BoardDto> SaveBoardAsync(int workspaceId, BoardDto board, CancellationToken cancellationToken = default);
+    Task DeleteBoardAsync(int boardId, CancellationToken cancellationToken = default);
+    Task DeleteBoardAsync(int workspaceId, int boardId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ColumnDto>> GetColumnsAsync(int boardId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ColumnDto>> GetColumnsAsync(int workspaceId, int boardId, CancellationToken cancellationToken = default);
+    Task<ColumnDto> SaveColumnAsync(ColumnDto column, CancellationToken cancellationToken = default);
+    Task<ColumnDto> SaveColumnAsync(int workspaceId, ColumnDto column, CancellationToken cancellationToken = default);
+    Task ReorderColumnsAsync(int boardId, IReadOnlyList<int> orderedColumnIds, CancellationToken cancellationToken = default);
+    Task ReorderColumnsAsync(int workspaceId, int boardId, IReadOnlyList<int> orderedColumnIds, CancellationToken cancellationToken = default);
+    Task DeleteColumnAsync(int boardId, int columnId, bool deleteTasks, CancellationToken cancellationToken = default);
+    Task DeleteColumnAsync(int workspaceId, int boardId, int columnId, bool deleteTasks, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaskDto>> GetTasksAsync(TaskSearchOptions options, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaskDto>> GetTasksAsync(int workspaceId, TaskSearchOptions options, CancellationToken cancellationToken = default);
+    Task<TaskDto?> GetTaskAsync(int taskId, CancellationToken cancellationToken = default);
+    Task<TaskDto?> GetTaskAsync(int workspaceId, int taskId, CancellationToken cancellationToken = default);
+    Task<TaskDto> SaveTaskAsync(TaskDto task, CancellationToken cancellationToken = default);
+    Task<TaskDto> SaveTaskAsync(int workspaceId, TaskDto task, CancellationToken cancellationToken = default);
+    Task<MoveTaskResultDto> MoveTaskAsync(int taskId, MoveTaskRequestDto request, CancellationToken cancellationToken = default);
+    Task<MoveTaskResultDto> MoveTaskAsync(int workspaceId, int taskId, MoveTaskRequestDto request, CancellationToken cancellationToken = default);
+    Task ArchiveTaskAsync(int taskId, CancellationToken cancellationToken = default);
+    Task ArchiveTaskAsync(int workspaceId, int taskId, CancellationToken cancellationToken = default);
+    Task DeleteTaskAsync(int taskId, CancellationToken cancellationToken = default);
+    Task DeleteTaskAsync(int workspaceId, int taskId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaskStepDto>> GetStepsAsync(int taskId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaskStepDto>> GetStepsAsync(int workspaceId, int taskId, CancellationToken cancellationToken = default);
+    Task<TaskStepDto> SetStepCompletionAsync(int workspaceId, int taskId, int stepId, TaskStepCompletionRequestDto request, CancellationToken cancellationToken = default);
+    Task<TaskStepDto> SetStepCompletionAsync(int taskId, int stepId, TaskStepCompletionRequestDto request, CancellationToken cancellationToken = default);
+    Task<TaskStepDto> RenameStepAsync(int workspaceId, int taskId, int stepId, TaskStepTitleRequestDto request, CancellationToken cancellationToken = default);
+    Task<TaskStepDto> SaveStepAsync(TaskStepDto step, CancellationToken cancellationToken = default);
+    Task<TaskStepDto> SaveStepAsync(int workspaceId, TaskStepDto step, CancellationToken cancellationToken = default);
+    Task ReorderStepsAsync(int taskId, IReadOnlyList<int> orderedStepIds, CancellationToken cancellationToken = default);
+    Task ReorderStepsAsync(int workspaceId, int taskId, IReadOnlyList<int> orderedStepIds, CancellationToken cancellationToken = default);
+    Task DeleteStepAsync(int taskId, int stepId, CancellationToken cancellationToken = default);
+    Task DeleteStepAsync(int workspaceId, int taskId, int stepId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaskActivityEntryDto>> GetActivityAsync(int taskId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaskActivityEntryDto>> GetActivityAsync(int workspaceId, int taskId, CancellationToken cancellationToken = default);
+    Task<TaskActivityEntryDto> AddActivityAsync(int taskId, CreateTaskActivityEntryRequestDto request, CancellationToken cancellationToken = default);
+    Task<TaskActivityEntryDto> AddActivityAsync(int workspaceId, int taskId, CreateTaskActivityEntryRequestDto request, CancellationToken cancellationToken = default);
+    Task<TaskActivityEntryDto> AddSystemActivityAsync(int taskId, CreateTaskActivityEntryRequestDto request, string authorDisplayName, CancellationToken cancellationToken = default);
+    Task<TaskActivityEntryDto> AddSystemActivityAsync(int workspaceId, int taskId, CreateTaskActivityEntryRequestDto request, string authorDisplayName, CancellationToken cancellationToken = default);
+    Task<TaskActivityEntryDto> UpdateActivityAsync(int taskId, int activityId, UpdateTaskActivityEntryRequestDto request, CancellationToken cancellationToken = default);
+    Task<TaskActivityEntryDto> UpdateActivityAsync(int workspaceId, int taskId, int activityId, UpdateTaskActivityEntryRequestDto request, CancellationToken cancellationToken = default);
+    Task DeleteActivityAsync(int taskId, int activityId, CancellationToken cancellationToken = default);
+    Task DeleteActivityAsync(int workspaceId, int taskId, int activityId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaskTagDto>> GetTagsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaskTagDto>> GetTagsAsync(int workspaceId, CancellationToken cancellationToken = default);
+    Task<TaskTagDto> SaveTagAsync(TaskTagDto tag, CancellationToken cancellationToken = default);
+    Task<TaskTagDto> SaveTagAsync(int workspaceId, TaskTagDto tag, CancellationToken cancellationToken = default);
+    Task DeleteTagAsync(int tagId, bool removeFromTasks, CancellationToken cancellationToken = default);
+    Task DeleteTagAsync(int workspaceId, int tagId, bool removeFromTasks, CancellationToken cancellationToken = default);
+}

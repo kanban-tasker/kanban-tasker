@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="KanbanTasker.WinUI.Views.MyPlateView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:agenda="using:KanbanTasker.WinUI.Controls"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:behaviors="using:KanbanTasker.WinUI.Behaviors"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters"
+    xmlns:helpers="using:KanbanTasker.WinUI.Helpers"
+    xmlns:i="using:Microsoft.Xaml.Interactivity"
+    xmlns:models="using:KanbanTasker.Presentation.Models"
+    xmlns:views="using:KanbanTasker.WinUI.Views"
+    xmlns:textConverters="using:KanbanTasker.WinUI.Converters.Text">
+
+    <Page.Resources>
+        <textConverters:StringToColorConverter x:Key="PriorityBrushConverter" />
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <Style x:Key="AgendaTaskListViewItemStyle" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+    </Page.Resources>
+
+    <SplitView x:Name="AgendaSplitView"
+        DisplayMode="Inline"
+        IsPaneOpen="{Binding TaskEditor.IsOpen, Mode=OneWay}"
+        OpenPaneLength="560"
+        PanePlacement="Right">
+        <SplitView.Pane>
+            <views:AgendaTaskEditorView DataContext="{Binding TaskEditor}" />
+        </SplitView.Pane>
+
+        <Grid x:Name="PageContentRoot" Padding="24,8,24,24" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="12">
+            <StackPanel Spacing="4">
+                <TextBlock FontSize="24" FontWeight="SemiBold" Text="Overview" />
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="All active tasks across every board" TextWrapping="Wrap" />
+            </StackPanel>
+            <toolkit:WrapPanel HorizontalSpacing="12" VerticalSpacing="8">
+                <agenda:AgendaDisplaySelector AgendaPage="Overview" />
+                <TextBox Width="180" VerticalAlignment="Top" Header="Search" PlaceholderText="Title, description, tag"
+                    Text="{Binding Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <ComboBox Width="140" Header="Priority" ItemsSource="{Binding PriorityOptions}"
+                    SelectedItem="{Binding SelectedPriority, Mode=TwoWay}" />
+                <CheckBox Margin="0,24,0,0" Content="Archive" IsChecked="{Binding IncludeArchived, Mode=TwoWay}" />
+            </toolkit:WrapPanel>
+        </StackPanel>
+        <Border
+            Grid.Row="1"
+            Padding="14"
+            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+            BorderBrush="{ThemeResource SystemFillColorCautionBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Visibility="{Binding HasLoadError, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Text="{Binding LoadErrorMessage}"
+                    TextWrapping="WrapWholeWords" />
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Content="Try again"
+                    Command="{Binding LoadedCommand}" />
+            </Grid>
+        </Border>
+
+        <ListView
+            x:Name="TasksList"
+            helpers:IncrementalScroll.Command="{Binding LoadMoreTasksCommand}"
+            helpers:IncrementalScroll.PreviousCommand="{Binding LoadPreviousTasksCommand}"
+            helpers:IncrementalScroll.HasError="{Binding TaskPages.HasError}"
+            Grid.Row="2"
+            IsItemClickEnabled="False"
+            ItemClick="TasksListView_ItemClick"
+            ItemContainerStyle="{StaticResource AgendaTaskListViewItemStyle}"
+            ItemsSource="{Binding Tasks}"
+            Padding="0,0,10,0"
+            SelectedItem="{Binding SelectedTask, Mode=TwoWay}"
+            Visibility="{Binding ShowTaskList, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ListView.Resources>
+                <SolidColorBrush x:Key="ListViewItemBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBorderBrush" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBorderBrushPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBorderBrushSelected" Color="Transparent" />
+            </ListView.Resources>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:TaskCalendarItem">
+<agenda:AgendaTaskRow Item="{x:Bind}" AgendaPage="Overview" TaskInvoked="AgendaTask_Invoked" />
+</DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="12"
+                    Visibility="{Binding TaskPages.IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ProgressRing Width="20" Height="20" IsActive="{Binding TaskPages.IsLoading}"
+                Visibility="{Binding TaskPages.IsLoading, Converter={StaticResource BoolToVisibilityConverter}}" />
+        </StackPanel>
+
+        <StackPanel
+            Grid.Row="2"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="12"
+            Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ProgressRing
+                Width="36"
+                Height="36"
+                HorizontalAlignment="Center"
+                IsActive="{Binding IsLoading}" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontSize="18"
+                FontWeight="SemiBold"
+                Text="Loading Overview..." />
+            <TextBlock
+                HorizontalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="Gathering active tasks across your boards." />
+        </StackPanel>
+
+        <StackPanel
+            Grid.Row="2"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="12"
+            Visibility="{Binding ShowEmptyState, Converter={StaticResource BoolToVisibilityConverter}}">
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontSize="18"
+                FontWeight="SemiBold"
+                Text="No active tasks on your plate" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="Create tasks on a board or adjust your filters." />
+        </StackPanel>
+        </Grid>
+    </SplitView>
+</Page>

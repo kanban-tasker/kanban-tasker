@@ -1,0 +1,132 @@
+# Configuration reference
+
+| What you are configuring | Where to look |
+| --- | --- |
+| Server startup, identity, storage, feature gates, host variables and tooling | This page |
+| Every field bound through API option classes, nested sections and rate limits | [API options by section](options.md) |
+| Packaged Windows defaults and the per-user JSON override | [Windows settings](windows.md#settings-reference) |
+| External identity registration and callback URLs | [Sign-in](installation-profiles.md#choosing-a-login-service) |
+| Product events and checkout | [Independent Billing](independent-billing.md) |
+
+## Load order and notation
+
+The [entry point](../src/KanbanTasker.Api/Program.cs) uses ASP.NET Core's standard configuration sources. In **Development**, [InstallProfile](../src/KanbanTasker.Api/Hosting/InstallProfile.cs) appends `appsettings.Local.json` from the API content root, then the API project's User Secrets, then environment variables. These later sources take precedence, even over earlier command-line values. The ignored local file in a source checkout is `src/KanbanTasker.Api/appsettings.Local.json`. The Compose example mounts its own file in the container. Do not depend on either override outside Development.
+
+Use double underscores for nested environment variables. For example, `Cors__AllowedOrigins__0` is the first element of `Cors.AllowedOrigins`. In JSON, use actual objects and arrays. Replace `<Environment>` with the ASP.NET environment name. Indexed settings can merge with lower-priority entries, so inspect effective allowlists carefully. Restart after changes.
+
+User Secrets live under your OS user profile and are shared by checkouts with the same `UserSecretsId`. They are plaintext development storage. Keep runtime secrets out of source, native apps, images, logs and shell history. Inject sensitive settings from your deployment's secret store. The API does not translate arbitrary `*_FILE` variables into settings.
+
+## Required choices
+
+These settings are read directly or affect the meaning of the [option defaults](options.md). A dash indicates no safe general value. Choose origins without paths, credentials or trailing slashes.
+
+| Environment variable | Default or expected value | When it matters |
+| --- | --- | --- |
+| `Installation__Profile` | Required | `SelfHosted`, `SelfHostedWithBilling` or `Managed`. Use exact spelling. |
+| `Billing__Enabled` | Explicit boolean | False for SelfHosted, true for both connected modes. |
+| `Hosting__Mode` | Active outside Production | In Production explicitly choose `Active` to serve and run enabled jobs or `Passive` for a standby. Only active Auto hosts migrate. |
+| `Runtime__DeploymentId` | Shared deployment key or `single` | Nonsecret name, 1–64 letters, digits, underscores or hyphens. Keep it stable across participants. |
+| `Installation__ApiOrigin` | OIDC API origin when applicable | Public origin used by the API for disk/S3 transfers. Supply explicitly for direct sign-in. |
+| `Cors__AllowedOrigins__0` | Empty list | Exact browser origins, one per index, including any separately authorized Admin client. |
+| `Https__RedirectToHttps` | false | Opt into HTTPS redirect during Development. Outside Development HTTPS redirection is enabled by the host. |
+| `Database__Provider` | Sqlite | `Sqlite`, `Postgres` (also `PostgreSQL`), or `SqlServer`. The sandbox sets Postgres. |
+| `ConnectionStrings__Postgres` | — | PostgreSQL connection string. With the alternate provider spelling, `ConnectionStrings__PostgreSQL` is checked first. MCP and shared PostgreSQL paths use the canonical Postgres key. |
+| `ConnectionStrings__SQLite` | — | SQLite database path and options for single-instance use. |
+| `ConnectionStrings__SqlServer` | — | SQL Server connection string when selected. |
+| `Database__MigrationsAssembly` | Selected provider project | Override only when shipping a compatible migration assembly. |
+| `Database__EnsureCreated` | false | Disposable schema creation only. Keep false for migrations and upgrades. |
+| `Features__AttachmentsEnabled` | true | Requires persistent storage. False also disables independent feedback screenshots. |
+| `Features__AiEnabled` | false | Requires `OpenAI__ApiKey`. Configure geographic availability and model settings. |
+| `Features__McpEnabled` | false | Independent permission to enable MCP. Also configure `Mcp__Enabled`, OAuth and its storage. |
+| `Limits__MaxWorkspaces` | 0 | Active owned workspaces. Zero is unlimited in the independent no-Billing policy. |
+| `Limits__MaxAttachmentSizeMB` | 100 | Integer 1–1000, decimal MB. Replaces `Attachments__MaxFileSizeBytes` for self-hosted profiles. |
+| `Limits__StorageQuotaGB` | 25 | Positive decimal GB per account. Replaces `Attachments__AccountQuotaBytes`. |
+| `Limits__InstallationAttachmentBytes` | Storage quota × 1,000,000,000 | Positive installation-wide byte limit shared by all accounts. Replaces `Attachments__InstallationQuotaBytes`. |
+
+For replicas, read [runtime and migrations](hosting.md#runtime-and-migrations) before changing any `Runtime`, `DataProtection` or `SharedState` field. Billing-disabled servers still enforce membership, storage limits and configured feature switches.
+
+## Authentication
+
+| Key | Default or requirement |
+| --- | --- |
+| `Authentication__Mode` | `Oidc` for independent installations. Select `Providers` to enable one or more direct sign-in methods. |
+| `Authentication__AllowLocalDevAuth` | Leave false. Valid installation profiles reject this shortcut. |
+| `Authentication__EnvironmentAccess__Mode` | Set `EmailAllowlist` on independent installations. |
+| `Authentication__EnvironmentAccess__AllowedEmails__0` | First permitted verified email. Add one per index. |
+| `Authentication__KanbanTokens__SigningKey` | Dedicated random server secret, at least 32 characters. |
+| `Authentication__BrowserSessions__CsrfSigningKey` | Different random secret, at least 32 characters. |
+| `Authentication__Oidc__Authority` | Exact trusted issuer with discovery. Omit for direct providers. |
+| `Authentication__Oidc__ClientId` | API's OIDC client registration. |
+| `Authentication__Oidc__ClientSecret` | Confidential clients only. Keep on the server. |
+| `Authentication__Oidc__ApiOrigin` | Public API origin. Register its `/signin-oidc` callback. |
+| `Authentication__Oidc__WebOrigin` | Browser return origin, also required in CORS. |
+| `Authentication__Microsoft__Enabled` | Explicit direct sign-in switch. Admin registration alone does not enable it. |
+| `AzureAd__Instance` | Microsoft authority base, normally `https://login.microsoftonline.com/`. |
+| `AzureAd__TenantId` | Tenant ID or supported account audience for the API registration. |
+| `AzureAd__ClientId` | API application ID for Microsoft token validation. |
+| `AzureAd__ClientSecret` | Private credential for confidential client operations when required. |
+| `AzureAd__Audience` | Optional explicit resource audience. Match the delegated client registration. |
+| `Authentication__TokenCache__Provider` | Memory, Redis or Postgres. Multi requires distributed caching. Match Postgres shared state when selected. |
+| `Authentication__TokenCache__RedisConnectionString` | Legacy Redis connection. Do not combine with the Postgres identity profile or a second token cache. |
+| `Authentication__TokenCache__RedisInstanceName` | Legacy Redis key prefix, defaults to `KanbanTaskerCommunity:`. |
+
+The [identity options](options.md#identity-and-sessions) detail cookies, Google, Apple, Microsoft To Do and operator access. The [registration guide](installation-profiles.md) describes the actual user flows.
+
+## Additional storage and integration inputs
+
+| Key | Default or requirement |
+| --- | --- |
+| `Attachments__Root` | Absolute private path for LocalFileSystem or S3Compatible. Preserve the directory even with remote objects. |
+| `Attachments__S3__Endpoint` | HTTPS origin. Development permits loopback HTTP. |
+| `Attachments__S3__Region` | Signing region supplied by the storage operator. |
+| `Attachments__S3__Bucket` | Existing private bucket. |
+| `Attachments__S3__Prefix` | Object prefix, defaults to `community`. Keep stable. |
+| `Attachments__S3__AccessKey`, `Attachments__S3__SecretKey` | Dedicated server credentials for the selected bucket and prefix. |
+| `Attachments__S3__ForcePathStyle` | true. Choose the addressing style your provider accepts. |
+| `Mcp__ReceiptMaintenance__Enabled` | Off by default. Enables [receipt maintenance](../src/KanbanTasker.Api/Hosting/KanbanBackgroundServiceRegistration.cs) on a PostgreSQL host running workers. |
+
+The [managed profile](installation-profiles.md#connected-installations) also reads private, per-environment authority pins. Each name below is relative to `Installation__Authorities__<Environment>__`. They are deployment inputs and have no usable independent defaults.
+
+| Suffix | Purpose |
+| --- | --- |
+| `BillingOrigin` | Exact trusted service origin |
+| `ApiHost` | Canonical API hostname for forwarding checks |
+| `CheckoutScheme` | Registered protocol for desktop checkout |
+| `FcmProject` | Expected push project |
+| `FcmAudiences__0` | First approved workload identity audience |
+
+## Host variables
+
+These are platform or tooling variables rather than nested option fields. Only the application-specific uses are listed. Frameworks and cloud SDKs may support additional variables of their own.
+
+| Variable | Who supplies it and when |
+| --- | --- |
+| `DOTNET_ENVIRONMENT`, `ASPNETCORE_ENVIRONMENT` | Select the host environment. Set both to Development for local testing. Without an override ASP.NET Core uses Production. |
+| `ASPNETCORE_HTTP_PORTS`, `ASPNETCORE_URLS` | Container listener port or explicit listener URLs. Compose uses 51470. Use a loopback URL for host debugging. |
+| `KANBAN_MIGRATION_CONNECTION` | Design-time EF factories only. Use an isolated database. The running API and its one-shot migration job read `ConnectionStrings`. |
+| `PGOPTIONS` | PostgreSQL process options inspected during shared-state validation. Leave unset unless deliberately configured for the deployment. |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Azure Monitor exporter connection when enabled. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP endpoint fallback for tracing. |
+| `WEBSITE_SITE_NAME`, `WEBSITE_INSTANCE_ID`, `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | Hosting platform markers, instance tracking and key persistence checks. Never manufacture or remove them to alter profile validation. |
+| `IDENTITY_ENDPOINT`, `IDENTITY_HEADER` | Platform-provided workload identity values used by FCM. Never print them or distribute them with the app. |
+
+## Local tooling and Compose
+
+The [base stack](../compose.yaml) fixes the loopback web/API URLs. Client build arguments are public. Rebuild the web image after changing them. For direct sign-in, see [the provider overlay](../compose.providers.yaml).
+
+| Input | Meaning |
+| --- | --- |
+| `BOARDS_WEB_DIR` | React build context. Defaults to `../kanban-tasker-web-react`. |
+| `BOARDS_BILLING_DIR` | Optional Billing demo context. Defaults to `../billing`. |
+| `BOARDS_ADMIN_DIR` | Admin context and operator file root. Defaults to `../kanban-tasker-admin-web`. |
+| `COMPOSE_PROJECT_NAME` | Optional project and volume namespace. Defaults to `boards-sandbox`. Keep consistent across commands. |
+| `POSTGRES_PASSWORD`, `AZURITE_ACCOUNTS` | Generated by the local script. Start with neither set. Compose uses `POSTGRES_PASSWORD_FILE` via a private file and a generated environment file for Azurite when selected. |
+| `POSTGRES_DB` | Set to `boards` by both examples. |
+| `VITE_API_BASE_URL` | Fixed web build argument in the local stack, `http://127.0.0.1:51470`. |
+| `BOARDS_SIGN_IN_MODE` | Provider overlay sets the web build argument to `direct`. |
+| `VITE_MICROSOFT_SIGN_IN_ENABLED` | Defaults to false. Enable with the associated public registration. |
+| `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_API_SCOPE` | Public web client ID, tenant (default `common`) and API delegated scope. |
+| `VITE_GOOGLE_SIGN_IN_ENABLED`, `VITE_GOOGLE_CLIENT_ID` | Defaults to disabled. Supply the public Google web client ID for direct sign-in. |
+| `VITE_APPLE_SIGN_IN_ENABLED` | Defaults to false. Select only after setting up server-side Apple sign-in. |
+
+`New-LocalSandbox.ps1` uses `-Compose` to generate container inputs and `-Azurite` to choose Blob emulation in that stack. Without `-Compose` it starts three local dependencies and uses Azurite. `Connect-DemoBilling.ps1` takes no parameters. It reads the disposable service handoff and writes the separate connected settings file. See [the exact commands](development.md).

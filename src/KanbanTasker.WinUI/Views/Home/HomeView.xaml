@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="KanbanTasker.WinUI.Views.HomeView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:agenda="using:KanbanTasker.WinUI.Controls"
+    xmlns:behaviors="using:KanbanTasker.WinUI.Behaviors"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters"
+    xmlns:helpers="using:KanbanTasker.WinUI.Helpers"
+    xmlns:i="using:Microsoft.Xaml.Interactivity"
+    xmlns:models="using:KanbanTasker.Presentation.Models"
+    xmlns:views="using:KanbanTasker.WinUI.Views"
+    xmlns:todo="using:KanbanTasker.Shared.Dto"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:textConverters="using:KanbanTasker.WinUI.Converters.Text">
+
+    <Page.Resources>
+        <textConverters:StringToColorConverter x:Key="PriorityBrushConverter" />
+        <converters:CountToVisibilityConverter x:Key="EmptyCountToVisibilityConverter" Invert="True" />
+        <converters:CountToVisibilityConverter x:Key="NonEmptyCountToVisibilityConverter" />
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <converters:BooleanToInverseVisibilityConverter x:Key="BoolToInverseVisibilityConverter" />
+        <converters:DateTimeOffsetToFriendlyTextConverter x:Key="FriendlyDateConverter" />
+        <Style x:Key="AgendaTaskListViewItemStyle" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+    </Page.Resources>
+
+    <SplitView x:Name="AgendaSplitView"
+        DisplayMode="Inline"
+        IsPaneOpen="{Binding TaskEditor.IsOpen, Mode=OneWay}"
+        OpenPaneLength="560"
+        PanePlacement="Right">
+        <SplitView.Pane>
+            <views:AgendaTaskEditorView DataContext="{Binding TaskEditor}" />
+        </SplitView.Pane>
+
+        <Grid x:Name="PageContentRoot" Padding="24,8,24,24" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="TodayHeader" SizeChanged="TodayHeader_SizeChanged">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="TodayHeaderTitle" Spacing="4">
+                <TextBlock
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    Text="Today" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{Binding ClockText, Mode=OneWay}" />
+            </StackPanel>
+            <toolkit:WrapPanel x:Name="TodayHeaderActions" Grid.Column="1"
+                Margin="16,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                HorizontalSpacing="12" VerticalSpacing="8">
+            <agenda:AgendaDisplaySelector AgendaPage="Today" VerticalAlignment="Bottom" />
+            <Button
+                Width="36"
+                Height="32"
+                Padding="0"
+                VerticalAlignment="Bottom"
+                AutomationProperties.Name="Refresh Today"
+                Command="{Binding RefreshAgendaCommand}"
+                ToolTipService.ToolTip="Refresh Today">
+                <Grid>
+                    <SymbolIcon
+                        Symbol="Refresh"
+                        Visibility="{Binding RefreshAgendaCommand.IsRunning, Converter={StaticResource BoolToInverseVisibilityConverter}}" />
+                    <ProgressRing
+                        Width="16"
+                        Height="16"
+                        IsActive="{Binding RefreshAgendaCommand.IsRunning}" />
+                </Grid>
+            </Button>
+            <Button
+                Height="32"
+                Padding="12,0"
+                VerticalAlignment="Bottom"
+                Click="AddTaskButton_Click">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <SymbolIcon Symbol="Add" />
+                    <TextBlock Text="Task" />
+                </StackPanel>
+            </Button>
+            </toolkit:WrapPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition />
+            </Grid.RowDefinitions>
+            <Border
+                Grid.Row="0"
+                Padding="14"
+                Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                BorderBrush="{ThemeResource SystemFillColorCautionBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Visibility="{Binding HasLoadError, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding LoadErrorMessage}" TextWrapping="WrapWholeWords" />
+                    <Button Content="Try again" Command="{Binding RefreshAgendaCommand}" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Grid.Row="1" Spacing="16">
+            <StackPanel Spacing="10" Visibility="{Binding MicrosoftTodoTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}">
+                <TextBlock FontSize="18" FontWeight="SemiBold" Text="Microsoft To Do" />
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Today" Visibility="{Binding MicrosoftTodoTodayTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}" />
+                <ItemsControl ItemsSource="{Binding MicrosoftTodoTodayTasks, Mode=OneWay}" Visibility="{Binding MicrosoftTodoTodayTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="todo:MicrosoftTodoTaskCacheDto">
+                            <Border Margin="0,0,0,8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6">
+                                <TextBlock FontWeight="SemiBold" Text="{x:Bind Title, Mode=OneTime}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Important" Visibility="{Binding MicrosoftTodoImportantTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}" />
+                <ItemsControl ItemsSource="{Binding MicrosoftTodoImportantTasks, Mode=OneWay}" Visibility="{Binding MicrosoftTodoImportantTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="todo:MicrosoftTodoTaskCacheDto">
+                            <Border Margin="0,0,0,8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6">
+                                <TextBlock FontWeight="SemiBold" Text="{x:Bind Title, Mode=OneTime}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Upcoming" Visibility="{Binding MicrosoftTodoUpcomingTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}" />
+                <ItemsControl ItemsSource="{Binding MicrosoftTodoUpcomingTasks, Mode=OneWay}" Visibility="{Binding MicrosoftTodoUpcomingTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="todo:MicrosoftTodoTaskCacheDto">
+                            <Border Margin="0,0,0,8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6">
+                                <TextBlock FontWeight="SemiBold" Text="{x:Bind Title, Mode=OneTime}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Needs attention" Visibility="{Binding MicrosoftTodoAttentionTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}" />
+                <ItemsControl ItemsSource="{Binding MicrosoftTodoAttentionTasks, Mode=OneWay}" Visibility="{Binding MicrosoftTodoAttentionTasks.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="todo:MicrosoftTodoTaskCacheDto">
+                            <Border Margin="0,0,0,8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6">
+                                <TextBlock FontWeight="SemiBold" Text="{x:Bind Title, Mode=OneTime}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel
+                Spacing="10"
+                Visibility="{Binding ListItemsDueToday.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}">
+                <TextBlock FontSize="18" FontWeight="SemiBold" Text="List items due today" />
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Checklist items stay separate from board workflow tasks." />
+                <ItemsControl ItemsSource="{Binding ListItemsDueToday, Mode=OneWay}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="todo:TaskListItemDto">
+                            <Button
+                                Margin="0,0,0,8"
+                                Padding="0"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="ListDueItem_Click"
+                                DataContext="{Binding}">
+                            <Border
+                                Padding="12"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8">
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <SymbolIcon
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Symbol="List" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock FontWeight="SemiBold" Text="{x:Bind Title, Mode=OneWay}" />
+                                        <TextBlock
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind List.Name, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind DueAt, Converter={StaticResource FriendlyDateConverter}, Mode=OneWay}" />
+                                </Grid>
+                            </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+            </StackPanel>
+
+            <StackPanel
+                Grid.Row="2"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="12"
+                Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ProgressRing
+                    Width="36"
+                    Height="36"
+                    HorizontalAlignment="Center"
+                    IsActive="{Binding IsLoading}" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontSize="18"
+                    FontWeight="SemiBold"
+                    Text="Loading today..." />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Preparing your agenda." />
+            </StackPanel>
+
+            <StackPanel
+                Grid.Row="2"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="12"
+                Visibility="{Binding ShowTodayEmptyState, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontSize="18"
+                    FontWeight="SemiBold"
+                    Text="No tasks due today" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" TextAlignment="Center"
+                    Text="Create a task with a due date or pick another day in Calendar." />
+                <Button
+                    HorizontalAlignment="Center"
+                    Click="AddTaskButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <SymbolIcon Symbol="Add" />
+                        <TextBlock Text="Add task" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <ListView
+            x:Name="TodayTasksList"
+            helpers:IncrementalScroll.Command="{Binding LoadMoreTodayCommand}"
+            helpers:IncrementalScroll.PreviousCommand="{Binding LoadPreviousTodayCommand}"
+            helpers:IncrementalScroll.HasError="{Binding TodayPages.HasError}"
+            Grid.Row="2"
+            IsItemClickEnabled="False"
+            ItemClick="TodayTasksListView_ItemClick"
+            ItemContainerStyle="{StaticResource AgendaTaskListViewItemStyle}"
+            ItemsSource="{Binding TodayTasks, Mode=OneWay}"
+            Padding="0,0,10,0"
+            SelectedItem="{Binding SelectedTask, Mode=TwoWay}"
+            Visibility="{Binding ShowTodayTaskList, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ListView.Footer>
+                <StackPanel Spacing="8" Padding="0,12" Visibility="{Binding TodayPages.IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <ProgressRing IsActive="{Binding TodayPages.IsLoading}" Width="24" Height="24" HorizontalAlignment="Left"
+                        Visibility="{Binding TodayPages.IsLoading, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </StackPanel>
+            </ListView.Footer>
+            <ListView.Resources>
+                <SolidColorBrush x:Key="ListViewItemBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBorderBrush" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBorderBrushPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ListViewItemBorderBrushSelected" Color="Transparent" />
+            </ListView.Resources>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:TaskCalendarItem">
+<agenda:AgendaTaskRow Item="{x:Bind}" AgendaPage="Today" TaskInvoked="AgendaTask_Invoked" />
+</DataTemplate>
+            </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+        </Grid>
+    </SplitView>
+</Page>

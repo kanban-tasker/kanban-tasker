@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="KanbanTasker.WinUI.Controls.Scheduler.KanbanSchedulerControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:scheduler="using:KanbanTasker.WinUI.Controls.Scheduler">
+    <Grid x:Name="Root"
+        scheduler:SchedulerThemeBrushes.Divider="{ThemeResource DividerStrokeColorDefaultBrush}"
+        scheduler:SchedulerThemeBrushes.Secondary="{ThemeResource TextFillColorSecondaryBrush}"
+        scheduler:SchedulerThemeBrushes.Primary="{ThemeResource TextFillColorPrimaryBrush}"
+        scheduler:SchedulerThemeBrushes.EmptyState="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+        scheduler:SchedulerThemeBrushes.Today="{ThemeResource SubtleFillColorSecondaryBrush}"
+        scheduler:SchedulerThemeBrushes.Accent="{ThemeResource AccentFillColorDefaultBrush}" />
+</UserControl>

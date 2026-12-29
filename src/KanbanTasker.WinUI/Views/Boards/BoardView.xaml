@@ -1,0 +1,830 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="KanbanTasker.WinUI.Views.BoardView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:tagControls="using:KanbanTasker.WinUI.Controls.Tags"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="using:KanbanTasker.WinUI.Helpers"
+    xmlns:kanbanControls="using:KanbanTasker.WinUI.Controls.KanbanBoard"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:textConverters="using:KanbanTasker.WinUI.Converters.Text"
+    xmlns:toolkitControls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:viewmodels="using:KanbanTasker.Presentation.ViewModels"
+    d:DataContext="{d:DesignInstance Type=viewmodels:BoardViewModel}"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <textConverters:StringToColorConverter x:Key="PriorityBrushConverter" />
+        <textConverters:StringToTimeSpanConverter x:Key="StringToTimeSpanConverter" />
+        <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <converters:CountToVisibilityConverter x:Key="NonEmptyCountToVisibilityConverter" />
+        <converters:StringNotEmptyToVisibilityConverter x:Key="StringNotEmptyToVisibilityConverter" />
+        <converters:BooleanToInverseVisibilityConverter x:Key="BooleanToInverseVisibilityConverter" />
+        <converters:InvertBooleanConverter x:Key="InvertBooleanConverter" />
+        <converters:HexColorToBrushConverter x:Key="HexColorToBrushConverter" />
+        <converters:HexColorToTextBrushConverter x:Key="HexColorToTextBrushConverter" />
+        <converters:FileSizeConverter x:Key="FileSizeConverter" />
+        <converters:DateTimeOffsetToLocalTextConverter x:Key="ActivityTimestampConverter" />
+    </Page.Resources>
+
+    <SplitView
+        x:Name="splitView"
+        DisplayMode="Inline"
+        IsPaneOpen="{Binding IsPaneOpen, Mode=OneWay}"
+        OpenPaneLength="600"
+        PanePlacement="Right">
+        <SplitView.Pane>
+            <Grid
+                x:Name="TaskEditorContent"
+                Padding="20,16"
+                DataContext="{x:Bind ViewModel, Mode=OneWay}"
+                x:Load="False">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="20"
+                        FontWeight="SemiBold"
+                        Text="{Binding PaneTitle, Mode=OneWay}" />
+                    <Button
+                        Grid.Column="1"
+                        Command="{Binding CancelEditCommand, Mode=OneWay}"
+                        ToolTipService.ToolTip="Close">
+                        <SymbolIcon Symbol="Cancel" />
+                    </Button>
+                </Grid>
+
+                <ScrollViewer x:Name="TaskEditorScroller" Grid.Row="1" Margin="0,16,0,16">
+                    <StackPanel
+                        Margin="0,0,24,0"
+                        HorizontalAlignment="Stretch"
+                        Spacing="18">
+                        <StackPanel Spacing="10">
+                            <TextBlock FontWeight="SemiBold" Text="Task" />
+                            <TextBox
+                                Header="Title"
+                                PlaceholderText="Task title"
+                                Text="{Binding CurrentTask.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <ComboBox x:Name="LocalTaskColumn" Header="Column"
+                                      x:Load="{x:Bind ViewModel.UsesTaskPages, Mode=OneWay, Converter={StaticResource InvertBooleanConverter}}"
+                                      DataContext="{x:Bind GetLocalTaskColumnOwner(ViewModel, ViewModel.UsesTaskPages), Mode=OneWay}"
+                                      ItemsSource="{Binding ColumnNames}"
+                                      SelectedItem="{Binding CurrentTask.Category, Mode=TwoWay}" />
+                            <StackPanel Spacing="6" Visibility="{Binding UsesTaskPages, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock x:Name="TaskColumnLabel" Text="Column" />
+                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        MinHeight="40" AutomationProperties.Name="{Binding CurrentTask.Category}"
+                                        AutomationProperties.LabeledBy="{Binding ElementName=TaskColumnLabel}"
+                                        AutomationProperties.HelpText="Scroll or use the arrow keys to browse column choices.">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding CurrentTask.Category}" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
+                                        <FontIcon Grid.Column="1" Glyph="&#xE70D;" FontSize="12"
+                                                  FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                                    </Grid>
+                                    <Button.Flyout>
+                                        <Flyout x:Name="TaskColumnFlyout" Opened="TaskColumnFlyout_Opened" Closed="TaskColumnFlyout_Closed">
+                                            <StackPanel Width="280" Spacing="8">
+                                                <ListView x:Name="TaskColumnChoices" MaxHeight="280"
+                                                          DisplayMemberPath="Name" SelectionMode="None" IsItemClickEnabled="True"
+                                                          ItemClick="TaskColumnChoices_ItemClick" Unloaded="TaskColumnChoices_Unloaded"
+                                                          AutomationProperties.Name="Column choices">
+                                                    <ListView.ItemsPanel>
+                                                        <ItemsPanelTemplate><ItemsStackPanel /></ItemsPanelTemplate>
+                                                    </ListView.ItemsPanel>
+                                                </ListView>
+                                                <TextBlock x:Name="TaskColumnLoading" Text="Loading columns…" AutomationProperties.LiveSetting="Polite"
+                                                           Visibility="Collapsed" />
+                                                <StackPanel x:Name="TaskColumnErrorPanel" Spacing="6" Visibility="Collapsed">
+                                                    <TextBlock x:Name="TaskColumnError" TextWrapping="Wrap"
+                                                               AutomationProperties.LiveSetting="Polite" />
+                                                    <Button x:Name="TaskColumnRetry" Content="Retry loading columns" Click="TaskColumnRetry_Click" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                            <ComboBox
+                                Header="Priority"
+                                ItemsSource="{Binding ColorKeys, Mode=OneWay}"
+                                SelectedItem="{Binding SelectedColorKey, Mode=TwoWay}" />
+                        </StackPanel>
+
+                        <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <StackPanel Spacing="10">
+                            <TextBlock FontWeight="SemiBold" Text="Details" />
+                            <TextBox
+                                MinHeight="148"
+                                AcceptsReturn="True"
+                                Header="Description"
+                                PlaceholderText="Notes, acceptance criteria, links"
+                                Text="{Binding CurrentTask.Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                TextWrapping="Wrap" />
+                            <StackPanel Spacing="8">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontWeight="SemiBold"
+                                        Text="Tags" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Padding="10,5"
+                                        VerticalAlignment="Center"
+                                        Click="EditTagsButton_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <SymbolIcon Symbol="Edit" />
+                                            <TextBlock Text="Edit tags" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding CurrentTaskTagChips, Mode=OneWay}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <toolkitControls:WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <tagControls:RemovableTagChip RemoveRequested="RemoveTagButton_Click" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <StackPanel Spacing="10">
+                            <TextBlock FontWeight="SemiBold" Text="Schedule" />
+                            <CalendarDatePicker
+                                Date="{x:Bind ViewModel.CurrentTask.DueAt, Mode=TwoWay}"
+                                Header="Due date"
+                                PlaceholderText="Choose date" />
+                            <TimePicker Header="Due time" Time="{Binding CurrentTask.TimeDue, Mode=TwoWay, Converter={StaticResource StringToTimeSpanConverter}}" />
+                            <CalendarDatePicker
+                                Date="{x:Bind ViewModel.CurrentTask.StartAt, Mode=TwoWay}"
+                                Header="Start date"
+                                PlaceholderText="Choose date" />
+                            <CalendarDatePicker
+                                Date="{x:Bind ViewModel.CurrentTask.EndAt, Mode=TwoWay}"
+                                Header="End date"
+                                PlaceholderText="Choose date" />
+                            <ComboBox
+                                Header="Reminder notification"
+                                ItemsSource="{Binding ReminderTimes, Mode=OneWay}"
+                                SelectedItem="{Binding SelectedReminderTime, Mode=TwoWay}" />
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="A due time alone does not send a notification. Choose when Kanban Tasker should remind you."
+                                TextWrapping="Wrap" />
+                            <ComboBox Header="Repeats" SelectedItem="{Binding CurrentTask.RecurrenceKind, Mode=TwoWay}">
+                                <x:String>None</x:String>
+                                <x:String>Daily</x:String>
+                                <x:String>Weekly</x:String>
+                                <x:String>Monthly</x:String>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <Expander
+                            Header="Steps"
+                            IsEnabled="{Binding SaveTaskCommand.IsRunning, Converter={StaticResource InvertBooleanConverter}}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch">
+                            <StackPanel HorizontalAlignment="Stretch" Spacing="8">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox PlaceholderText="Add a step" Text="{Binding NewStepTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Click="AddStepButton_Click"
+                                        IsEnabled="{Binding CanAddStep}">
+                                        <SymbolIcon Symbol="Add" />
+                                    </Button>
+                                </Grid>
+                                <TextBlock AutomationProperties.LiveSetting="Polite"
+                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                           Text="{Binding StepStatus, Mode=OneWay}" TextWrapping="Wrap"
+                                           Visibility="{Binding HasStepStatus, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Steps added before saving are saved with the task." />
+                                <ListView x:Name="StepRows" IsHitTestVisible="{Binding IsStepBusy, Converter={StaticResource InvertBooleanConverter}}" MaxHeight="240" SelectionMode="None"
+                                          HorizontalContentAlignment="Stretch"
+                                          AutomationProperties.Name="Task checklist"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                          Loaded="StepRows_Loaded" Unloaded="StepRows_Unloaded"
+                                          helpers:IncrementalScroll.Command="{Binding LoadMoreStepsCommand}"
+                                          helpers:IncrementalScroll.PreviousCommand="{Binding LoadPreviousStepsCommand}"
+                                          helpers:IncrementalScroll.HasError="{Binding StepPages.HasError}"
+                                          ItemsSource="{Binding CurrentTaskSteps, Mode=OneWay}">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox Click="StepCheckBox_Click" HorizontalAlignment="Stretch"
+                                                          IsChecked="{Binding IsComplete, Mode=OneWay}">
+                                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                                </CheckBox>
+                                                <Button Grid.Column="1" Width="32" Height="32" Padding="0"
+                                                        Style="{StaticResource SubtleButtonStyle}" Click="DeleteStepButton_Click"
+                                                        AutomationProperties.Name="Delete step" AutomationProperties.HelpText="{Binding Title}"
+                                                        ToolTipService.ToolTip="Delete step">
+                                                    <FontIcon FontSize="16" Glyph="&#xE74D;" />
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel Spacing="6" Visibility="{Binding StepPages.HasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding StepPageSummary}" TextWrapping="Wrap"
+                                               Visibility="{Binding StepPages.Items.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding StepPages.Error}" TextWrapping="Wrap"
+                                               Visibility="{Binding StepPages.HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <ProgressRing Width="20" Height="20" IsActive="{Binding StepPages.IsLoading}"
+                                                  Visibility="{Binding StepPages.IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <Button Content="Retry steps" Command="{Binding RefreshStepsCommand}"
+                                            Visibility="{Binding StepPages.HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Expander>
+                        <Expander
+                            Header="Attachments"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch">
+                            <StackPanel HorizontalAlignment="Stretch" Spacing="10">
+                                <Button HorizontalAlignment="Left" Click="AddAttachmentButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <SymbolIcon Symbol="Attach" />
+                                        <TextBlock Text="Attach file" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding AttachmentStatus, Mode=OneWay}"
+                                    TextWrapping="Wrap"
+                                    Visibility="{Binding AttachmentStatus, Converter={StaticResource StringNotEmptyToVisibilityConverter}}" />
+                                <ListView x:Name="AttachmentRows" MaxHeight="240" SelectionMode="None"
+                                          HorizontalContentAlignment="Stretch"
+                                          AutomationProperties.Name="Task attachments and uploads"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                          Loaded="AttachmentRows_Loaded" Unloaded="AttachmentRows_Unloaded"
+                                          helpers:IncrementalScroll.Command="{Binding LoadMoreAttachmentsCommand}"
+                                          helpers:IncrementalScroll.PreviousCommand="{Binding LoadPreviousAttachmentsCommand}"
+                                          helpers:IncrementalScroll.HasError="{Binding AttachmentPages.HasError}"
+                                          ItemsSource="{Binding AttachmentItems, Mode=OneWay}">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border
+                                                Margin="0,0,0,8"
+                                                Padding="10"
+                                                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                                CornerRadius="6">
+                                                <Grid>
+                                                    <Grid
+                                                        ColumnSpacing="10"
+                                                        Visibility="{Binding IsUpload, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <SymbolIcon VerticalAlignment="Center" Symbol="Upload" />
+                                                        <StackPanel Grid.Column="1" Spacing="4">
+                                                            <TextBlock
+                                                                FontWeight="SemiBold"
+                                                                MaxLines="2"
+                                                                Text="{Binding FileName}"
+                                                                TextWrapping="WrapWholeWords" />
+                                                            <TextBlock
+                                                                FontSize="12"
+                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                MaxLines="1"
+                                                                TextTrimming="CharacterEllipsis">
+                                                                <Run Text="{Binding SizeBytes, Converter={StaticResource FileSizeConverter}}" />
+                                                                <Run Text=" " />
+                                                                <Run Text="{Binding StatusText}" />
+                                                            </TextBlock>
+                                                            <TextBlock
+                                                                FontSize="12"
+                                                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                                MaxLines="2"
+                                                                Text="{Binding FailureText}"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                TextWrapping="WrapWholeWords"
+                                                                Visibility="{Binding HasFailureText, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <ProgressBar
+                                                                IsIndeterminate="{Binding IsProgressIndeterminate}"
+                                                                Maximum="100"
+                                                                Minimum="0"
+                                                                Value="{Binding ProgressPercent}" />
+                                                        </StackPanel>
+                                                        <StackPanel
+                                                            Grid.Column="2"
+                                                            Orientation="Horizontal"
+                                                            Spacing="6">
+                                                            <Button
+                                                                Click="CancelAttachmentUploadButton_Click"
+                                                                ToolTipService.ToolTip="Cancel upload"
+                                                                Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                                <SymbolIcon Symbol="Cancel" />
+                                                            </Button>
+                                                            <Button
+                                                                Click="RetryAttachmentUploadButton_Click"
+                                                                ToolTipService.ToolTip="Retry upload"
+                                                                Visibility="{Binding CanRetry, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                                <SymbolIcon Symbol="Refresh" />
+                                                            </Button>
+                                                            <Button Click="RemoveAttachmentUploadButton_Click" ToolTipService.ToolTip="Remove upload">
+                                                                <SymbolIcon Symbol="Delete" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <Grid
+                                                        ColumnSpacing="10"
+                                                        Visibility="{Binding IsAttachment, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <SymbolIcon VerticalAlignment="Center" Symbol="Attach" />
+                                                        <StackPanel Grid.Column="1" Spacing="2">
+                                                            <TextBlock
+                                                                FontWeight="SemiBold"
+                                                                MaxLines="2"
+                                                                Text="{Binding FileName}"
+                                                                TextWrapping="WrapWholeWords" />
+                                                            <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                                                <Run Text="{Binding SizeBytes, Converter={StaticResource FileSizeConverter}}" />
+                                                                <Run Text=" attached " />
+                                                                <Run Text="{Binding CreatedAt}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <StackPanel
+                                                            Grid.Column="2"
+                                                            Orientation="Horizontal"
+                                                            Spacing="6">
+                                                            <Button Click="OpenAttachmentButton_Click" ToolTipService.ToolTip="Open attachment">
+                                                                <SymbolIcon Symbol="OpenFile" />
+                                                            </Button>
+                                                            <Button
+                                                                Click="RevealAttachmentButton_Click"
+                                                                ToolTipService.ToolTip="Show in folder"
+                                                                Visibility="{Binding IsCloudAttachment, Converter={StaticResource BooleanToInverseVisibilityConverter}}">
+                                                                <SymbolIcon Symbol="Folder" />
+                                                            </Button>
+                                                            <Button Click="RemoveAttachmentButton_Click" ToolTipService.ToolTip="Remove attachment">
+                                                                <SymbolIcon Symbol="Delete" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel Spacing="6" Visibility="{Binding AttachmentPages.HasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding AttachmentPageSummary}" TextWrapping="Wrap"
+                                               Visibility="{Binding AttachmentPages.Items.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding AttachmentPages.Error}" TextWrapping="Wrap"
+                                               Visibility="{Binding AttachmentPages.HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <ProgressRing Width="20" Height="20" IsActive="{Binding AttachmentPages.IsLoading}"
+                                                  Visibility="{Binding AttachmentPages.IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <Button Content="Retry attachments" Command="{Binding RefreshAttachmentsCommand}"
+                                            Visibility="{Binding AttachmentPages.HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Expander>
+                        <Expander
+                            Header="Notebook"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch">
+                            <StackPanel HorizontalAlignment="Stretch" Spacing="8">
+                                <TextBox
+                                    MinHeight="160"
+                                    AcceptsReturn="True"
+                                    PlaceholderText="Long-form notes"
+                                    Text="{Binding NoteText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    TextWrapping="Wrap" />
+                                <Button HorizontalAlignment="Left" Click="SaveNoteButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <SymbolIcon Symbol="Save" />
+                                        <TextBlock Text="Save note version" />
+                                    </StackPanel>
+                                </Button>
+                                <ListView x:Name="NoteRows" MaxHeight="240" SelectionMode="None"
+                                          HorizontalContentAlignment="Stretch"
+                                          AutomationProperties.Name="Note version history"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                          Loaded="NoteRows_Loaded" Unloaded="NoteRows_Unloaded"
+                                          helpers:IncrementalScroll.Command="{Binding LoadOlderNotesCommand}"
+                                          helpers:IncrementalScroll.PreviousCommand="{Binding LoadNewerNotesCommand}"
+                                          helpers:IncrementalScroll.HasError="{Binding NotePages.HasError}"
+                                          ItemsSource="{Binding CurrentTaskNoteVersions, Mode=OneWay}">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{Binding DocumentPath}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel Spacing="6" Visibility="{Binding NotePages.HasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding NoteResultSummary, Mode=OneWay}" TextWrapping="Wrap"
+                                               Visibility="{Binding NotePages.Items.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding NotePages.Error, Mode=OneWay}" TextWrapping="Wrap"
+                                               Visibility="{Binding NotePages.HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <ProgressRing Width="20" Height="20" IsActive="{Binding NotePages.IsLoading, Mode=OneWay}"
+                                                  Visibility="{Binding NotePages.IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <Button Content="Retry note history" Command="{Binding RefreshNotePagesCommand}"
+                                            Visibility="{Binding NotePages.HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Expander>
+                        <Expander
+                            Header="Activity"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch">
+                            <StackPanel HorizontalAlignment="Stretch" Spacing="10">
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="Save the task before posting activity."
+                                    Visibility="{Binding CanPostActivity, Converter={StaticResource BooleanToInverseVisibilityConverter}}" />
+                                <TextBox
+                                    MinHeight="84"
+                                    AcceptsReturn="True"
+                                    HorizontalAlignment="Stretch"
+                                    IsEnabled="{Binding CanSubmitActivity, Mode=OneWay}"
+                                    PlaceholderText="Post a status update or comment"
+                                    Text="{Binding ActivityDraftText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    TextWrapping="Wrap" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{Binding ActivityStatus, Mode=OneWay}"
+                                        TextWrapping="Wrap" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Click="CancelEditActivityButton_Click"
+                                        IsEnabled="{Binding CanSubmitActivity, Mode=OneWay}"
+                                        Visibility="{Binding IsEditingActivity, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <TextBlock Text="Cancel edit" />
+                                    </Button>
+                                    <Button
+                                        Grid.Column="2"
+                                        Click="PostActivityButton_Click"
+                                        IsEnabled="{Binding CanSubmitActivity, Mode=OneWay}">
+                                        <TextBlock Text="{Binding ActivitySubmitText, Mode=OneWay}" />
+                                    </Button>
+                                </Grid>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="No activity yet."
+                                    Visibility="{Binding HasTaskActivity, Converter={StaticResource BooleanToInverseVisibilityConverter}}" />
+                                <ListView x:Name="ActivityRows"
+                                    MaxHeight="360"
+                                    SelectionMode="None"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                    helpers:IncrementalScroll.Command="{Binding LoadOlderActivityCommand}"
+                                    helpers:IncrementalScroll.PreviousCommand="{Binding LoadNewerActivityCommand}"
+                                    helpers:IncrementalScroll.HasError="{Binding ActivityPages.HasError}"
+                                    Loaded="ActivityRows_Loaded"
+                                    Unloaded="ActivityRows_Unloaded"
+                                    AutomationProperties.Name="Task activity"
+                                    IsEnabled="{Binding CanSubmitActivity, Mode=OneWay}"
+                                    ItemsSource="{Binding CurrentTaskActivityEntries, Mode=OneWay}">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="Padding" Value="0" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border
+                                                Margin="0,0,0,8"
+                                                Padding="10"
+                                                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                                CornerRadius="6">
+                                                <StackPanel Spacing="6">
+                                                    <Grid ColumnSpacing="8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock
+                                                                FontWeight="SemiBold"
+                                                                Text="{Binding AuthorDisplayName}" />
+                                                            <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                                                <Run Text="{Binding CreatedAt, Converter={StaticResource ActivityTimestampConverter}}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <StackPanel
+                                                            Grid.Column="1"
+                                                            Orientation="Horizontal"
+                                                            Spacing="6">
+                                                            <Button Click="EditActivityButton_Click" ToolTipService.ToolTip="Edit activity">
+                                                                <SymbolIcon Symbol="Edit" />
+                                                            </Button>
+                                                            <Button Click="DeleteActivityButton_Click" ToolTipService.ToolTip="Delete activity">
+                                                                <SymbolIcon Symbol="Delete" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding Body}" TextWrapping="WrapWholeWords" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel
+                                    Spacing="8"
+                                    Visibility="{Binding ActivityPages.HasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding ActivityResultSummary}" TextWrapping="Wrap"
+                                               Visibility="{Binding ActivityPages.Items.Count, Converter={StaticResource NonEmptyCountToVisibilityConverter}}" />
+                                    <ProgressRing Width="20" Height="20" IsActive="{Binding ActivityPages.IsLoading}"
+                                                  Visibility="{Binding ActivityPages.IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding ActivityPages.Error}" TextWrapping="Wrap"
+                                               Visibility="{Binding ActivityPages.HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <Button Content="Retry updates" Command="{Binding RefreshActivityPagesCommand}"
+                                            Visibility="{Binding ActivityPages.HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="2" Spacing="10">
+                    <Border
+                        Padding="12"
+                        Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                        CornerRadius="6"
+                        Visibility="{Binding HasTaskSaveError, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                            Text="{Binding TaskSaveErrorMessage}"
+                            TextWrapping="WrapWholeWords" />
+                    </Border>
+
+                    <StackPanel x:Name="TaskSavingStatus" Orientation="Horizontal" Spacing="8"
+                        HorizontalAlignment="Center"
+                        Visibility="{Binding SaveTaskCommand.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ProgressRing Width="16" Height="16" IsActive="{Binding SaveTaskCommand.IsRunning}"
+                            AutomationProperties.Name="Saving task" />
+                        <TextBlock Text="Saving…" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <Button HorizontalAlignment="Stretch" IsEnabled="{Binding IsStepBusy, Converter={StaticResource InvertBooleanConverter}}" Command="{Binding SaveTaskCommand, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <SymbolIcon Symbol="Save" />
+                                <TextBlock Text="Save" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding DeleteTaskCommand, Mode=OneWay}"
+                            CommandParameter="{Binding CurrentTask.ID, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <SymbolIcon Symbol="Delete" />
+                                <TextBlock Text="Delete" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </SplitView.Pane>
+
+        <Grid Padding="12,6,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition />
+            </Grid.RowDefinitions>
+
+            <InfoBar
+                x:Name="TaskNavigationNotice"
+                Margin="0,0,0,8"
+                Closed="TaskNavigationNotice_Closed"
+                IsClosable="True"
+                IsOpen="{Binding HasTaskNavigationStatus}"
+                Message="{Binding TaskNavigationStatusMessage}"
+                Severity="Informational"
+                Title="Reminder unavailable"
+                Visibility="{Binding HasTaskNavigationStatus, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+            <Grid
+                x:Name="BoardHeaderGrid"
+                Grid.Row="1"
+                Margin="0,0,20,10"
+                MinHeight="48"
+                RowSpacing="8"
+                SizeChanged="BoardHeaderGrid_SizeChanged">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Spacing="1">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock
+                            x:Name="BoardTitleTextBlock"
+                            VerticalAlignment="Center"
+                            FontSize="18"
+                            FontWeight="SemiBold"
+                            MaxLines="1"
+                            Text="{Binding BoardName, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTipService.ToolTip="{Binding BoardName, Mode=OneWay}" />
+                        <Button
+                            Width="32"
+                            Height="32"
+                            MinWidth="32"
+                            AutomationProperties.Name="Edit board details"
+                            Padding="0"
+                            Background="Transparent"
+                            BorderBrush="Transparent"
+                            Click="EditBoardDetailsButton_Click"
+                            CornerRadius="4"
+                            ToolTipService.ToolTip="Edit board details">
+                            <FontIcon FontSize="15" Glyph="&#xE70F;" />
+                        </Button>
+                    </StackPanel>
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        MaxLines="1"
+                        Text="{Binding BoardNotes, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTipService.ToolTip="{Binding BoardNotes, Mode=OneWay}"
+                        Visibility="{Binding BoardHasNotes, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                </StackPanel>
+
+                <toolkitControls:WrapPanel
+                    x:Name="BoardQueryControls"
+                    Grid.Row="1"
+                    HorizontalSpacing="8"
+                    VerticalSpacing="8"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <TextBox
+                        Width="260"
+                        Height="36"
+                        PlaceholderText="Search this board"
+                        Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <ComboBox
+                        Width="118"
+                        Height="36"
+                        ItemsSource="{Binding SortModes}"
+                        SelectedItem="{Binding SortMode, Mode=TwoWay}" />
+                    <StackPanel
+                        x:Name="CardFilterStatusPanel"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="6"
+                        Visibility="{Binding IsFilteringCards, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ProgressRing
+                            Width="16"
+                            Height="16"
+                            IsActive="{Binding IsFilteringCards}" />
+                        <TextBlock
+                            x:Name="CardFilterStatusTextBlock"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{Binding CardFilterStatusText}" />
+                    </StackPanel>
+
+                    <Button
+                        Height="36"
+                        MinWidth="108"
+                        Padding="12,0"
+                        VerticalAlignment="Center"
+                        ToolTipService.ToolTip="Manage columns">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Add" />
+                            <TextBlock Text="Columns" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="Bottom">
+                                <MenuFlyoutItem
+                                    Click="AddColumnMenuItem_Click"
+                                    Icon="Add"
+                                    Text="Add column" />
+                                <MenuFlyoutItem
+                                    Click="RenameColumnMenuItem_Click"
+                                    Icon="Edit"
+                                    Text="Edit column" />
+                                <MenuFlyoutItem
+                                    Click="DeleteColumnMenuItem_Click"
+                                    Icon="Delete"
+                                    Text="Delete column and tasks" />
+                                <MenuFlyoutItem
+                                    Click="ManageColumnsMenuItem_Click"
+                                    Icon="List"
+                                    Text="Manage columns" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+
+                    <ToggleButton
+                        Height="36"
+                        MinWidth="104"
+                        Padding="12,0"
+                        IsChecked="{Binding ShowArchive, Mode=TwoWay}"
+                        ToolTipService.ToolTip="Show archived tasks">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Grid Width="20" Height="20">
+                                <SymbolIcon Symbol="Folder"
+                                    Visibility="{Binding IsArchiveLoading, Converter={StaticResource BooleanToInverseVisibilityConverter}, FallbackValue=Visible}" />
+                                <ProgressRing Width="20" Height="20" IsActive="{Binding IsArchiveLoading, FallbackValue=False}"
+                                    Visibility="{Binding IsArchiveLoading, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                    AutomationProperties.Name="Loading task view" AutomationProperties.LiveSetting="Polite" />
+                            </Grid>
+                            <TextBlock Text="Archived" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <Button
+                        Height="36"
+                        MinWidth="88"
+                        Padding="12,0"
+                        VerticalAlignment="Center"
+                        Command="{Binding NewTaskCommand}"
+                        ToolTipService.ToolTip="Add task">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Add" />
+                            <TextBlock Text="Task" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Content="Back to beginning" Command="{Binding ShowFirstBoardColumnsCommand}"
+                        Visibility="{Binding IsBoardAnchoredWindow, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+                    <Button
+                        Height="36"
+                        MinWidth="88"
+                        Padding="12,0"
+                        Click="ManageWorkspaceTagsButton_Click"
+                        ToolTipService.ToolTip="Manage workspace tags">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Tag" />
+                            <TextBlock Text="Tags" />
+                        </StackPanel>
+                    </Button>
+                </toolkitControls:WrapPanel>
+            </Grid>
+
+            <kanbanControls:KanbanBoardControl
+                x:Name="customKanbanBoard"
+                LoadMoreColumnsCommand="{Binding LoadMoreBoardColumnsCommand}"
+                LoadPreviousColumnsCommand="{Binding LoadPreviousBoardColumnsCommand}"
+                HasColumnPagingError="{Binding HasBoardPagingError}"
+                Grid.Row="3"
+                Margin="0,8,0,0" />
+        </Grid>
+    </SplitView>
+</Page>

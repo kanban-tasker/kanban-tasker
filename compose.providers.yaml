@@ -1,0 +1,26 @@
+# Local direct sign-in. Layer onto compose.yaml in a fresh Compose project.
+# Keep API credentials only in the ignored private settings file.
+services:
+  identity: !reset null
+  api:
+    depends_on: !override
+      db: {condition: service_healthy}
+    network_mode: !reset null
+    ports: ["127.0.0.1:51470:51470"]
+    volumes:
+      - type: bind
+        source: ./.community/compose/providers.json
+        target: /app/appsettings.Local.json
+        read_only: true
+        bind: {create_host_path: false}
+  web:
+    build:
+      args:
+        BOARDS_SIGN_IN_MODE: direct
+        VITE_MICROSOFT_SIGN_IN_ENABLED: "${VITE_MICROSOFT_SIGN_IN_ENABLED:-false}"
+        VITE_ENTRA_CLIENT_ID: "${VITE_ENTRA_CLIENT_ID:-}"
+        VITE_ENTRA_TENANT_ID: "${VITE_ENTRA_TENANT_ID:-common}"
+        VITE_API_SCOPE: "${VITE_API_SCOPE:-}"
+        VITE_GOOGLE_SIGN_IN_ENABLED: "${VITE_GOOGLE_SIGN_IN_ENABLED:-false}"
+        VITE_GOOGLE_CLIENT_ID: "${VITE_GOOGLE_CLIENT_ID:-}"
+        VITE_APPLE_SIGN_IN_ENABLED: "${VITE_APPLE_SIGN_IN_ENABLED:-false}"

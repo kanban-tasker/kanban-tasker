@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="KanbanTasker.WinUI.Views.QuickTaskDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:appearance="using:KanbanTasker.WinUI.Behaviors"
+    appearance:DialogTheme.FollowWindow="True"
+    xmlns:controls="using:KanbanTasker.WinUI.Controls"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters"
+    xmlns:helpers="using:KanbanTasker.WinUI.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    CornerRadius="12"
+    Title="New task"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    PrimaryButtonText="Create"
+    mc:Ignorable="d">
+
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <converters:StringNotEmptyToVisibilityConverter x:Key="TextToVisibility" />
+    </ContentDialog.Resources>
+
+    <StackPanel Spacing="12">
+        <InfoBar x:Name="DialogStatus" IsClosable="False" />
+        <AutoSuggestBox x:Name="BoardSearch" PlaceholderText="Find a board" QueryIcon="Find" QuerySubmitted="BoardSearch_QuerySubmitted" />
+        <StackPanel x:Name="QuickBoardsMore" Visibility="Collapsed" Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{x:Bind ViewModel.QuickBoardCountText, Mode=OneWay}" VerticalAlignment="Center" />
+            <TextBlock Text="{x:Bind ViewModel.QuickBoardError, Mode=OneWay}" TextWrapping="Wrap"
+                       Visibility="{x:Bind ViewModel.QuickBoardError, Mode=OneWay, Converter={StaticResource TextToVisibility}}"
+                       AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <Grid MinWidth="0" RowSpacing="14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <ComboBox
+                    x:Name="BoardPicker"
+                    HorizontalAlignment="Stretch"
+                    DisplayMemberPath="Name"
+                    Header="Board"
+                    ItemsSource="{x:Bind ViewModel.QuickBoards, Mode=OneWay}"
+                    SelectionChanged="BoardPicker_SelectionChanged" />
+                <StackPanel x:Name="CloudBoardPicker" Visibility="Collapsed" Spacing="6">
+                    <TextBlock Text="Board" />
+                    <Button x:Name="BoardSelectionButton" MinHeight="44"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            AutomationProperties.Name="Choose a board"
+                            ToolTipService.ToolTip="{Binding Text, ElementName=BoardSelectionLabel}">
+                        <Grid ColumnSpacing="12" MinWidth="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="BoardSelectionLabel" Text="Choose a board"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="1" FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                      Glyph="&#xE70D;" FontSize="12" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <Button.Flyout>
+                            <Flyout x:Name="BoardChoicesFlyout" Opened="BoardChoicesFlyout_Opened" Closed="BoardChoicesFlyout_Closed">
+                                <StackPanel Width="280" Spacing="8">
+                                    <ListView x:Name="QuickBoardRows" MaxHeight="240" IsItemClickEnabled="True" SelectionMode="None"
+                                              Loaded="QuickBoardRows_Loaded" Unloaded="QuickBoardRows_Unloaded" ItemClick="QuickBoardRows_ItemClick"
+                                              ItemsSource="{x:Bind ViewModel.QuickBoards, Mode=OneWay}"
+                                              helpers:IncrementalScroll.Command="{x:Bind ViewModel.LoadMoreQuickBoardsCommand}"
+                                              helpers:IncrementalScroll.PreviousCommand="{x:Bind ViewModel.LoadPreviousQuickBoardsCommand}"
+                                              AutomationProperties.Name="Matching boards">
+                                        <ListView.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <ItemsStackPanel />
+                                            </ItemsPanelTemplate>
+                                        </ListView.ItemsPanel>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid MinHeight="44">
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Name}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="Earlier boards" MinHeight="44" Command="{x:Bind ViewModel.LoadPreviousQuickBoardsCommand}"
+                                                Visibility="{x:Bind ViewModel.QuickBoardPages.HasEarlierResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                        <Button Content="More boards" MinHeight="44" Command="{x:Bind ViewModel.LoadMoreQuickBoardsCommand}"
+                                                Visibility="{x:Bind ViewModel.QuickBoardPages.HasMore, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind ViewModel.QuickBoardCountText, Mode=OneWay}"
+                                                   VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                        <Button Grid.Column="1" MinHeight="44" MinWidth="44"
+                                                Command="{x:Bind ViewModel.RefreshQuickBoardsCommand}"
+                                                ToolTipService.ToolTip="Refresh boards" AutomationProperties.Name="Refresh / retry boards">
+                                            <SymbolIcon Symbol="Refresh" />
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock Text="{x:Bind ViewModel.QuickBoardError, Mode=OneWay}" TextWrapping="Wrap"
+                                               Visibility="{x:Bind ViewModel.QuickBoardError, Mode=OneWay, Converter={StaticResource TextToVisibility}}"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <ComboBox x:Name="ColumnPicker" HorizontalAlignment="Stretch" Header="Column"
+                              ItemsSource="{x:Bind ViewModel.QuickColumnPicker.Names, Mode=OneWay}"
+                              SelectedItem="{x:Bind ViewModel.QuickColumnPicker.SelectedName, Mode=OneWay}"
+                              SelectionChanged="ColumnPicker_SelectionChanged" />
+                    <controls:ConfiguredColumnPickerControl x:Name="CloudColumnPicker" Visibility="Collapsed"
+                        Picker="{x:Bind ViewModel.QuickColumnPicker}" SelectedName="{x:Bind ViewModel.QuickColumnPicker.SelectedName, Mode=TwoWay}"
+                        RefreshRequested="CloudColumnPicker_RefreshRequested" />
+                    <AutoSuggestBox x:Name="ColumnSearch" PlaceholderText="Find a column" QueryIcon="Find"
+                                    QuerySubmitted="ColumnSearch_QuerySubmitted" />
+                    <StackPanel x:Name="QuickColumnsMore" Orientation="Horizontal" Spacing="6">
+                        <Button Content="Load more columns" Click="MoreColumns_Click"
+                                IsEnabled="{x:Bind ViewModel.QuickColumnPicker.CanLoadMore, Mode=OneWay}" />
+                        <Button Content="Refresh columns" Click="RefreshColumns_Click" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind ViewModel.QuickColumnPicker.Error, Mode=OneWay}" TextWrapping="Wrap"
+                               Visibility="{x:Bind ViewModel.QuickColumnPicker.Error, Mode=OneWay, Converter={StaticResource TextToVisibility}}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="180" />
+                </Grid.ColumnDefinitions>
+                <TextBox
+                    x:Name="TitleBox"
+                    Header="Title"
+                    PlaceholderText="Task title" />
+                <ComboBox
+                    x:Name="PriorityPicker"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    Header="Priority"
+                    SelectedIndex="0">
+                    <x:String>None</x:String>
+                    <x:String>Low</x:String>
+                    <x:String>Medium</x:String>
+                    <x:String>High</x:String>
+                    <x:String>Critical</x:String>
+                </ComboBox>
+            </Grid>
+
+            <TextBox
+                x:Name="DescriptionBox"
+                Grid.Row="2"
+                MinHeight="92"
+                AcceptsReturn="True"
+                Header="Description"
+                PlaceholderText="Optional notes"
+                TextWrapping="Wrap" />
+
+            <Grid Grid.Row="3" ColumnSpacing="12" RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Due date" />
+                <TextBlock Grid.Column="1" Text="Due time" />
+                <TextBlock Grid.Column="2" Text="Reminder" />
+                <CalendarDatePicker
+                    x:Name="DueDatePicker"
+                    Grid.Row="1"
+                    VerticalAlignment="Top"
+                    AutomationProperties.Name="Due date" />
+                <TimePicker
+                    x:Name="DueTimePicker"
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    ClockIdentifier="12HourClock"
+                    VerticalAlignment="Top"
+                    AutomationProperties.Name="Due time" />
+                <ComboBox
+                    x:Name="ReminderPicker"
+                    Grid.Row="1"
+                    Grid.Column="2"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Top"
+                    AutomationProperties.Name="Reminder"
+                    SelectedIndex="0">
+                    <x:String>None</x:String>
+                    <x:String>At Time of Due Date</x:String>
+                    <x:String>5 Minutes Before</x:String>
+                    <x:String>15 Minutes Before</x:String>
+                    <x:String>1 Hour Before</x:String>
+                </ComboBox>
+            </Grid>
+        </Grid>
+    </StackPanel>
+</ContentDialog>

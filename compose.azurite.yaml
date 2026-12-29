@@ -1,0 +1,19 @@
+services:
+  identity:
+    ports: ["127.0.0.1:51474:51474"]
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.36.0
+    command: ["azurite-blob", "--blobPort", "51474", "--blobHost", "0.0.0.0", "--location", "/data", "--skipApiVersionCheck", "--silent"]
+    network_mode: service:identity
+    env_file: .community/compose/azurite.env
+    volumes: [blobs:/data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:51474/').catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    depends_on:
+      azurite: {condition: service_healthy}
+volumes:
+  blobs:

@@ -1,0 +1,55 @@
+name: Community verification
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test src/KanbanTasker.Api.Tests -c Release
+      - run: dotnet test src/KanbanTasker.Mcp.Tests -c Release
+      - name: Verify explicit migrations and startup on PostgreSQL
+        env:
+          BOARDS_WEB_DIR: .
+        run: |
+          pwsh -File tools/New-LocalSandbox.ps1 -Compose
+          docker compose -f compose.yaml -f compose.explicit.yaml run --build --rm api --community-migrate
+          docker compose -f compose.yaml -f compose.explicit.yaml run --rm api --community-migrate
+          docker compose -f compose.yaml -f compose.explicit.yaml up -d api
+          curl --retry 35 --retry-delay 3 --retry-all-errors -fsS http://127.0.0.1:51470/health/ready -o /dev/null
+          # Exercise the first sign-in immediately. Retrying discovery here could hide an early readiness signal.
+          native='http://127.0.0.1:51470/signin/native?platform=android'
+          challenge=$(printf 'a%.0s' {1..43})
+          state=$(printf 'b%.0s' {1..43})
+          status=$(curl --max-time 15 -sS -o /dev/null -w '%{http_code}' "$native&challenge=$challenge&state=$state")
+          test "$status" = 302
+          test "$(curl --max-time 15 -sS -o /dev/null -w '%{http_code}' "$native")" = 400
+          curl --max-time 15 -fsS http://127.0.0.1:51471/realms/boards/.well-known/openid-configuration -o /dev/null
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: 10.0.x
+      # Let loopback tests run without concurrent solution compilation on small runners.
+      - run: dotnet test KanbanTasker.slnx -c Release -m:1
+      - run: dotnet build src/KanbanTasker.WinUI -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=false -p:AppxPackageSigningEnabled=false

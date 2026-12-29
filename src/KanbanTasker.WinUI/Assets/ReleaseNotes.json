@@ -1,0 +1,16 @@
+{
+  "releases": [
+    {
+      "version": "1.0.1",
+      "summary": "Your boards stay on this device.",
+      "sections": [
+        {
+          "heading": "Local data",
+          "changes": [
+            "Select a legacy database from Settings to import it. Other installations are left alone."
+          ]
+        }
+      ]
+    }
+  ]
+}

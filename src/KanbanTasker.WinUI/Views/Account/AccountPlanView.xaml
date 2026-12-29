@@ -1,0 +1,895 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="KanbanTasker.WinUI.Views.AccountPlanView"
+    x:Name="AccountPlanRoot"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:converters="using:KanbanTasker.WinUI.Converters">
+    <Page.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <converters:BooleanToInverseVisibilityConverter x:Key="BoolToInverseVisibility" />
+        <converters:StringToInfoBarSeverityConverter x:Key="StringToInfoBarSeverity" />
+        <SolidColorBrush
+            x:Key="CardStrokeColorDefaultBrush"
+            Color="{ThemeResource ControlStrokeColorDefault}" />
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <StackPanel x:Name="AccountPlanHeader" Grid.Row="0" Margin="24,8,24,0" MaxWidth="1120" HorizontalAlignment="Center">
+<TextBlock Margin="0,0,0,12" FontSize="24" FontWeight="SemiBold" Text="{Binding AccountTitle}" AutomationProperties.HeadingLevel="Level1" />
+<TextBlock Text="Manage your account and workspace access." TextWrapping="Wrap" Margin="0,0,0,12" />
+<controls:WrapPanel Orientation="Horizontal">
+  <Button Content="Account" Tag="Account" Click="SectionButton_Click" Margin="0,0,8,8" />
+  <Button Content="Cloud workspace" Tag="CloudWorkspace" Click="SectionButton_Click" Margin="0,0,8,8" />
+  <Button Content="Plan" Visibility="{Binding ShowCommerce, Converter={StaticResource BoolToVisibility}}" Tag="Plan" Click="SectionButton_Click" Margin="0,0,8,8" />
+  <Button Content="Usage" Visibility="{Binding ShowCommerce, Converter={StaticResource BoolToVisibility}}" Tag="Usage" Click="SectionButton_Click" Margin="0,0,8,8" />
+</controls:WrapPanel>
+        </StackPanel>
+        <ScrollViewer
+            x:Name="AccountPlanScroller"
+            Grid.Row="1"
+            HorizontalContentAlignment="Stretch"
+            HorizontalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Disabled">
+            <Grid x:Name="AccountPlanViewport">
+                <StackPanel
+                    x:Name="AccountPlanContent"
+                    Margin="24,24,24,32"
+                    MaxWidth="1120"
+                    HorizontalAlignment="Center"
+                    Spacing="8">
+
+<ContentControl x:Name="AccountHeading" Content="Account" IsTabStop="True" Padding="0" Margin="0,20,0,4" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Left" AutomationProperties.Name="Account" AutomationProperties.HeadingLevel="Level2" />
+            <controls:SettingsCard
+                x:Name="EnvironmentAccessDeniedCard"
+                Description="{Binding BillingStatus}"
+                Header="Environment access restricted"
+                Visibility="{Binding ShowEnvironmentAccessDeniedCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="12">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="Approved testers only" />
+                    <TextBlock Text="This environment is restricted to approved testers. Sign in with an approved account or move this device to local workspace mode." TextWrapping="WrapWholeWords" />
+                    <controls:WrapPanel
+                        x:Name="EnvironmentAccessDeniedActions"
+                        HorizontalSpacing="8"
+                        Orientation="Horizontal"
+                        VerticalSpacing="8">
+                        <Button
+                            Command="{Binding SignInCloudWorkspaceCommand}"
+                            Content="{Binding MicrosoftCloudSignInButtonText}" Visibility="{Binding HasMicrosoftProvider, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInAppleCloudWorkspaceCommand}"
+                            Content="{Binding AppleCloudSignInButtonText}" Visibility="{Binding HasAppleProvider, Converter={StaticResource BoolToVisibility}}" />
+                        <Button Command="{Binding SignInGoogleCloudWorkspaceCommand}" Content="{Binding BrowserSignInText}" Visibility="{Binding HasBrowserProvider, Converter={StaticResource BoolToVisibility}}" />
+                    </controls:WrapPanel>
+                </StackPanel>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                x:Name="BillingResolvingCard"
+                Description="Checking the signed-in account before showing workspace actions."
+                Header="Cloud account"
+                Visibility="{Binding ShowBillingResolvingCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="10">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="Checking cloud account" TextWrapping="WrapWholeWords" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <ProgressRing
+                            Width="18"
+                            Height="18"
+                            IsActive="True" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="Loading account and workspace access..."
+                            TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+                    <Button
+                        HorizontalAlignment="Left"
+                        Command="{Binding CancelCloudSignInCommand}"
+                        Content="Cancel sign-in"
+                        Visibility="{Binding ShowCancelCloudSignIn, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                x:Name="LocalWorkspaceCard"
+                Description="Use Kanban Tasker without signing in."
+                Header="Local workspace"
+                Visibility="{Binding ShowLocalBillingCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="10">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="Local mode" />
+                    <TextBlock Text="{Binding LocalWorkspaceCloudDescription}" TextWrapping="WrapWholeWords" />
+                    <controls:WrapPanel
+                        x:Name="LocalWorkspaceActions"
+                        HorizontalSpacing="8"
+                        Orientation="Horizontal"
+                        VerticalSpacing="8">
+                        <Button
+                            Command="{Binding SignInCloudWorkspaceCommand}"
+                            Content="{Binding MicrosoftCloudSignInButtonText}"
+                            Visibility="{Binding ShowMicrosoftSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInAppleCloudWorkspaceCommand}"
+                            Content="{Binding AppleCloudSignInButtonText}"
+                            Visibility="{Binding ShowAppleSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInGoogleCloudWorkspaceCommand}"
+                            Content="{Binding BrowserSignInText}"
+                            Visibility="{Binding ShowBrowserSignIn, Converter={StaticResource BoolToVisibility}}" />
+                    </controls:WrapPanel>
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="10"
+                        Visibility="{Binding ShowCloudSignInProgress, Converter={StaticResource BoolToVisibility}}">
+                        <ProgressRing
+                            Width="18"
+                            Height="18"
+                            IsActive="{Binding ShowCloudSignInProgress}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{Binding CloudSignInProgressText}"
+                            TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+                </StackPanel>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                x:Name="CloudAccountCard"
+                Description="{Binding CloudAccountDescription}"
+                Header="Cloud account"
+                Visibility="{Binding ShowSignInMethodsCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel x:Name="CloudAccountContent" Margin="0,16,0,0" HorizontalAlignment="Stretch" Spacing="12">
+                    <Grid x:Name="CloudAccountHeaderGrid" ColumnSpacing="12" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel x:Name="CloudAccountIdentity" Spacing="3">
+                            <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding CurrentAccountText}" TextWrapping="Wrap" />
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding CloudIdentityDescription}" TextWrapping="WrapWholeWords" />
+                        </StackPanel>
+                        <Button
+                            x:Name="CloudAccountSignOutButton"
+                            Grid.Column="1"
+                            Click="SignOutCloudAccountButton_Click"
+                            Content="Sign out"
+                            IsEnabled="{Binding CanSignOutCloudAccount}" />
+                    </Grid>
+                    <InfoBar
+                        CloseButtonClick="IdentityStatusInfoBar_CloseButtonClick"
+                        IsOpen="{Binding ShowIdentityInfoBar, Mode=OneWay}"
+                        IsClosable="{Binding IsIdentityStatusDismissible}"
+                        Message="{Binding IdentityStatus}"
+                        Severity="{Binding IdentityStatusSeverity, Converter={StaticResource StringToInfoBarSeverity}}"
+                        Visibility="{Binding HasIdentityStatus, Converter={StaticResource BoolToVisibility}}" />
+                    <Border
+                        Padding="12"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <Grid x:Name="CloudBillingEmailGrid" Visibility="{Binding ShowCommerce, Converter={StaticResource BoolToVisibility}}" ColumnSpacing="12" RowSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel x:Name="CloudBillingEmailContent" Spacing="3">
+                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="BILLING EMAIL" />
+                                <TextBlock FontWeight="SemiBold" Text="{Binding BillingEmailText}" TextWrapping="Wrap" />
+                                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding BillingEmailStatus}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                            <Button
+                                x:Name="CloudBillingEmailButton"
+                                Grid.Column="1"
+                                Click="ChangeBillingEmailButton_Click"
+                                Content="Change"
+                                IsEnabled="{Binding CanChangeBillingEmail}" />
+                        </Grid>
+                    </Border>
+                    <TextBlock FontWeight="SemiBold" Text="Sign-in methods" />
+                    <ItemsControl ItemsSource="{Binding LinkedIdentityItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    Margin="0,0,0,8"
+                                    Padding="12"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="3">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock FontWeight="SemiBold" Text="{Binding ProviderName}" />
+                                                <Border
+                                                    Padding="7,2"
+                                                    Background="{ThemeResource AccentFillColorSecondaryBrush}"
+                                                    CornerRadius="10"
+                                                    Visibility="{Binding IsCurrentSessionIdentity, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock FontSize="11" FontWeight="SemiBold" Text="Current session" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Email}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="1"
+                                            Visibility="{Binding ShowUnlink, Converter={StaticResource BoolToVisibility}}"
+                                            Click="UnlinkIdentityButton_Click"
+                                            Content="Unlink"
+                                            IsEnabled="{Binding DataContext.CanUnlinkIdentity, ElementName=AccountPlanRoot}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="10"
+                        Visibility="{Binding IsIdentityOperationInProgress, Converter={StaticResource BoolToVisibility}}">
+                        <ProgressRing
+                            Width="18"
+                            Height="18"
+                            IsActive="{Binding IsIdentityOperationInProgress}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{Binding IdentityOperationText}" />
+                    </StackPanel>
+                    <controls:WrapPanel
+                        x:Name="CloudIdentityActions"
+                        HorizontalSpacing="8"
+                        Orientation="Horizontal"
+                        VerticalSpacing="8">
+                        <Button
+                            Command="{Binding LinkMicrosoftIdentityCommand}"
+                            Content="Link Microsoft"
+                            Visibility="{Binding ShowLinkMicrosoftIdentity, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding LinkAppleIdentityCommand}"
+                            Content="Link Apple"
+                            Visibility="{Binding ShowLinkAppleIdentity, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding LinkGoogleIdentityCommand}"
+                            Content="Link Google"
+                            Visibility="{Binding ShowLinkGoogleIdentity, Converter={StaticResource BoolToVisibility}}" />
+                    </controls:WrapPanel>
+                </StackPanel>
+            </controls:SettingsCard>
+<ContentControl x:Name="CloudWorkspaceHeading" Content="Cloud workspace" IsTabStop="True" Padding="0" Margin="0,20,0,4" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Left" AutomationProperties.Name="Cloud workspace" AutomationProperties.HeadingLevel="Level2" />
+            <controls:SettingsCard Header="Interrupted local save" ContentAlignment="Vertical"
+                HorizontalContentAlignment="Stretch"
+                Visibility="{Binding HasLocalSaveRecovery, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding LocalSaveRecovery.Message}" TextWrapping="WrapWholeWords" />
+                    <Button Content="Review local recovery" Click="RepairLocalSaveButton_Click"
+                        HorizontalAlignment="Left" Visibility="{Binding LocalSaveRecovery.CanRepair, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </controls:SettingsCard>
+<controls:SettingsCard
+                x:Name="WorkspaceDataModeCard"
+                Description="Where this device stores workspace data."
+                Header="Workspace data mode"
+                Visibility="{Binding ShowWorkspaceDataModeCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="10">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding WorkspaceDataModeStatus}" TextWrapping="WrapWholeWords" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding WorkspaceDataModeDescription}" TextWrapping="WrapWholeWords" />
+                    <InfoBar
+                        CloseButtonClick="CloudMigrationInfoBar_CloseButtonClick"
+                        IsOpen="{Binding ShowCloudMigrationInfoBar, Mode=OneWay}"
+                        IsClosable="{Binding IsCloudMigrationInfoDismissible}"
+                        Message="{Binding CloudMigrationStatus}"
+                        Severity="Informational"
+                        Title="{Binding CloudMigrationActionTitle}" />
+                    <StackPanel x:Name="WorkspaceDataModeActions" Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Click="SetUpCloudWorkspaceButton_Click"
+                            Content="{Binding MoveWorkspaceToCloudButtonText}"
+                            IsEnabled="{Binding CanMoveLocalWorkspaceToCloud}"
+                            Visibility="{Binding ShowSetUpCloudWorkspace, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Click="UseCloudWorkspaceButton_Click"
+                            Content="Use cloud workspace"
+                            IsEnabled="{Binding CanUseCloudWorkspace}"
+                            Visibility="{Binding ShowUseCloudWorkspace, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Click="SaveCloudWorkspacesLocallyButton_Click"
+                            Content="Move this device to local mode"
+                            IsEnabled="{Binding CanSaveCloudWorkspacesLocally}"
+                            Visibility="{Binding ShowSaveCloudWorkspacesLocally, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+                    <HyperlinkButton
+                        x:Name="CloudWorkspaceDownloadsLink"
+                        Content="Download cloud workspaces on the web"
+                        Visibility="{Binding ShowSaveCloudWorkspacesLocally, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </controls:SettingsCard>
+<InfoBar IsOpen="{Binding HasCloudActionMessage}" IsClosable="False" Message="{Binding CloudActionMessage}" Severity="{Binding CloudActionSeverity, Converter={StaticResource StringToInfoBarSeverity}}" />
+<ContentControl x:Name="PlanHeading" Visibility="{Binding ShowCommerce, Converter={StaticResource BoolToVisibility}}" Content="Plan" IsTabStop="True" Padding="0" Margin="0,20,0,4" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Left" AutomationProperties.Name="Plan" AutomationProperties.HeadingLevel="Level2" />
+            <InfoBar x:Name="PendingPaymentFeedback" IsOpen="{Binding ShowPendingPaymentNotice}"
+                IsClosable="{Binding CanDismissPendingPayment}" CloseButtonClick="PendingPaymentFeedback_CloseButtonClick"
+                Severity="Informational" Title="Payment status"
+                Message="{Binding PendingPaymentMessage}"
+                Visibility="{Binding ShowPendingPaymentNotice, Converter={StaticResource BoolToVisibility}}">
+                <Button Content="{Binding CheckPendingPaymentLabel}" Command="{Binding CheckPendingPaymentCommand}"
+                    HorizontalAlignment="Left" Margin="0,8,0,16" />
+            </InfoBar>
+            <InfoBar x:Name="BillingActionFeedback"
+                IsOpen="{Binding HasBillingActionMessage}"
+                Message="{Binding BillingActionMessage}"
+                Severity="{Binding BillingActionSeverity, Converter={StaticResource StringToInfoBarSeverity}}"
+                Visibility="{Binding HasBillingActionMessage, Converter={StaticResource BoolToVisibility}}" />
+            <controls:SettingsCard
+                x:Name="PlanPlaceholderCard"
+                Header="{Binding PlanPlaceholderTitle}"
+                Description="{Binding PlanPlaceholderDescription}"
+                ContentAlignment="Vertical"
+                HorizontalContentAlignment="Stretch"
+                Visibility="{Binding ShowPlanPlaceholder, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Spacing="8">
+                    <Button Content="Go to sign-in" Tag="Account" Click="SectionButton_Click"
+                        HorizontalAlignment="Left"
+                        Visibility="{Binding ShowPlaceholderSignInAction, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Content="Review account access" Tag="Account" Click="SectionButton_Click"
+                        HorizontalAlignment="Left"
+                        Visibility="{Binding ShowEnvironmentAccessDeniedCard, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </controls:SettingsCard>
+<controls:SettingsCard
+                x:Name="LockedBillingCard"
+                Description="{Binding BillingStatus}"
+                Header="{Binding BillingTitle}"
+                Visibility="{Binding ShowLockedBillingCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="12">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding BillingPlan}" />
+                    <TextBlock Text="{Binding BillingStatus}" TextWrapping="WrapWholeWords" />
+                    <controls:WrapPanel
+                        x:Name="LockedBillingActions"
+                        HorizontalSpacing="8"
+                        Orientation="Horizontal"
+                        VerticalSpacing="8">
+                        <Button Command="{Binding RefreshBillingStatusCommand}" Content="Refresh access" />
+                        <Button
+                            Command="{Binding ManageBillingCommand}"
+                            Content="Manage billing"
+                            Visibility="{Binding ShowBillingManagement, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInCloudWorkspaceCommand}"
+                            Content="{Binding MicrosoftCloudSignInButtonText}"
+                            Visibility="{Binding ShowMicrosoftSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInAppleCloudWorkspaceCommand}"
+                            Content="{Binding AppleCloudSignInButtonText}"
+                            Visibility="{Binding ShowAppleSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInGoogleCloudWorkspaceCommand}"
+                            Content="{Binding BrowserSignInText}"
+                            Visibility="{Binding ShowBrowserSignIn, Converter={StaticResource BoolToVisibility}}" />
+                    </controls:WrapPanel>
+                </StackPanel>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                x:Name="UnavailableBillingCard"
+                Description="{Binding BillingStatus}"
+                Header="Billing unavailable"
+                Visibility="{Binding ShowUnavailableBillingCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="12">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="Could not load billing" />
+                    <TextBlock Text="{Binding BillingStatus}" TextWrapping="WrapWholeWords" />
+                    <Border
+                        Padding="12"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Visibility="{Binding ShowCloudBackendDiagnostics, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Spacing="4">
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="REMOTE API" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding CloudBackendUrl}" TextWrapping="WrapWholeWords" />
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Start the Kanban backend, then retry the connection. Health checks do not sign you in or contact Billing." TextWrapping="WrapWholeWords" />
+                        </StackPanel>
+                    </Border>
+                    <controls:WrapPanel
+                        x:Name="UnavailableBillingActions"
+                        HorizontalSpacing="8"
+                        Orientation="Horizontal"
+                        VerticalSpacing="8">
+                        <Button Command="{Binding RefreshBillingStatusCommand}" Content="Retry" />
+                        <Button
+                            Command="{Binding SignInCloudWorkspaceCommand}"
+                            Content="{Binding MicrosoftCloudSignInButtonText}"
+                            Visibility="{Binding ShowMicrosoftSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInAppleCloudWorkspaceCommand}"
+                            Content="{Binding AppleCloudSignInButtonText}"
+                            Visibility="{Binding ShowAppleSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInGoogleCloudWorkspaceCommand}"
+                            Content="{Binding BrowserSignInText}"
+                            Visibility="{Binding ShowBrowserSignIn, Converter={StaticResource BoolToVisibility}}" />
+                    </controls:WrapPanel>
+                </StackPanel>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                x:Name="BillingDetailsResolvingCard"
+                Description="Checking cloud plan and limits."
+                Header="Current plan"
+                Visibility="{Binding ShowCloudBillingDetailsResolvingCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="12">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="Checking cloud plan" TextWrapping="WrapWholeWords" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <ProgressRing Width="18" Height="18" IsActive="True" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="Refreshing plan, limits, and credits..."
+                            TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+                </StackPanel>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                x:Name="CurrentPlanCard"
+                Description="{Binding BillingStatus}"
+                Header="Current plan"
+                Visibility="{Binding ShowActiveBillingCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="12">
+                    <Grid x:Name="CurrentPlanGrid" ColumnSpacing="16" RowSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="CurrentPlanIdentity" Spacing="2">
+                            <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding BillingPlanDisplayName}" />
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding BillingRenewal}" TextWrapping="WrapWholeWords" />
+                        </StackPanel>
+                        <StackPanel x:Name="CurrentPlanManagement" Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="MANAGEMENT" />
+                            <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding BillingManagement}" TextWrapping="WrapWholeWords" />
+                        </StackPanel>
+                    </Grid>
+                    <controls:WrapPanel
+                        x:Name="CurrentPlanActions"
+                        HorizontalSpacing="8"
+                        Orientation="Horizontal"
+                        VerticalSpacing="8">
+                        <Button Command="{Binding RefreshBillingStatusCommand}" Content="Refresh billing" />
+                        <Button
+                            Command="{Binding SignInCloudWorkspaceCommand}"
+                            Content="{Binding MicrosoftCloudSignInButtonText}"
+                            Visibility="{Binding ShowMicrosoftSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInAppleCloudWorkspaceCommand}"
+                            Content="{Binding AppleCloudSignInButtonText}"
+                            Visibility="{Binding ShowAppleSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding SignInGoogleCloudWorkspaceCommand}"
+                            Content="{Binding BrowserSignInText}"
+                            Visibility="{Binding ShowBrowserSignIn, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            Command="{Binding ManageBillingCommand}"
+                            Content="Manage billing"
+                            Visibility="{Binding ShowBillingManagement, Converter={StaticResource BoolToVisibility}}" />
+                    </controls:WrapPanel>
+                </StackPanel>
+            </controls:SettingsCard>
+
+<Border
+                Padding="18"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Visibility="{Binding ShowPlanComparison, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="760" Spacing="12">
+                    <StackPanel.Resources>
+                        <DataTemplate x:Key="CloudPlanComparisonCardTemplate">
+                            <Grid>
+                            <Border
+                                MinWidth="0"
+                                Padding="16"
+                                HorizontalAlignment="Stretch"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <Grid RowSpacing="12">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Spacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding TierLabel}" Visibility="{Binding IsCurrentPlan, Converter={StaticResource BoolToInverseVisibility}}" />
+                                            <Border
+                                                Visibility="{Binding ShowCurrentBadge, Converter={StaticResource BoolToVisibility}}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon FontSize="12" Glyph="&#xE73E;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="Your current plan" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock FontSize="17" FontWeight="SemiBold" Text="{Binding DisplayName}" />
+                                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding PriceText}" TextWrapping="WrapWholeWords" />
+                                    </StackPanel>
+                                    <ItemsControl Grid.Row="1" MinHeight="236" ItemsSource="{Binding Benefits}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,3,0,0" ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <FontIcon
+                                                        FontSize="12"
+                                                        Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                                        Visibility="{Binding IsIncluded, Converter={StaticResource BoolToVisibility}}"
+                                                        Glyph="&#xE73E;" />
+                                                    <TextBlock Width="12" Text="–" TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{Binding IsIncluded, Converter={StaticResource BoolToInverseVisibility}}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="WrapWholeWords" Visibility="{Binding IsIncluded, Converter={StaticResource BoolToVisibility}}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="WrapWholeWords" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{Binding IsIncluded, Converter={StaticResource BoolToInverseVisibility}}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Grid Grid.Row="2" MinHeight="48" Margin="0,4,0,0" Visibility="{Binding ShowCheckoutButton, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel
+                                            HorizontalAlignment="Stretch"
+                                            Spacing="8">
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{Binding CheckoutUnavailableReason}"
+                                                TextWrapping="WrapWholeWords"
+                                                Visibility="{Binding ShowCheckoutUnavailableReason, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button
+                                                Style="{StaticResource AccentButtonStyle}"
+                                                Height="40"
+                                                Padding="12,0"
+                                                HorizontalAlignment="Stretch"
+                                                VerticalContentAlignment="Center"
+                                                Command="{Binding DataContext.StartBillingCheckoutCommand, ElementName=AccountPlanRoot}"
+                                                CommandParameter="{Binding CheckoutPlan}"
+                                                IsEnabled="{Binding CheckoutAvailable}"
+                                                Visibility="{Binding ShowCheckoutButton, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    Text="{Binding CheckoutButtonText}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </Button>
+                                            <StackPanel
+                                                x:Name="CheckoutOpeningStatus"
+                                                Loaded="CheckoutOpeningStatus_Loaded"
+                                                Unloaded="CheckoutOpeningStatus_Unloaded"
+                                                DataContextChanged="CheckoutOpeningStatus_DataContextChanged"
+                                                HorizontalAlignment="Center"
+                                                Orientation="Horizontal"
+                                                Spacing="8"
+                                                Visibility="Collapsed">
+                                                <ProgressRing
+                                                    Width="16"
+                                                    Height="16"
+                                                    IsActive="{Binding DataContext.StartBillingCheckoutCommand.IsRunning, ElementName=AccountPlanRoot}"
+                                                    AutomationProperties.Name="Opening checkout" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.LiveSetting="Polite"
+                                                    Text="Opening checkout…"
+                                                    TextWrapping="WrapWholeWords" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                            <Border BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="2" CornerRadius="10" IsHitTestVisible="False" Visibility="{Binding IsCurrentPlan, Converter={StaticResource BoolToVisibility}}" />
+                            </Grid>
+                        </DataTemplate>
+                    </StackPanel.Resources>
+                    <StackPanel Spacing="2">
+                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="Plan" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{Binding PlanComparisonDescription}"
+                            TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+                    <Grid
+                        x:Name="PlanComparisonGrid"
+                        Visibility="{Binding UsesHostedSignIn, Converter={StaticResource BoolToVisibility}}"
+                        ColumnSpacing="10"
+                        RowSpacing="10">
+                        <ContentControl
+                            x:Name="FreePlanComparisonCard"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            Content="{Binding DisplayedPlanComparisonPlans[0]}"
+                            ContentTemplate="{StaticResource CloudPlanComparisonCardTemplate}" />
+                        <ContentControl
+                            x:Name="PersonalPlanComparisonCard"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            Content="{Binding DisplayedPlanComparisonPlans[1]}"
+                            ContentTemplate="{StaticResource CloudPlanComparisonCardTemplate}" />
+                    </Grid>
+                    <ItemsControl
+                        ItemsSource="{Binding ServerPlans}"
+                        ItemTemplate="{StaticResource CloudPlanComparisonCardTemplate}"
+                        Visibility="{Binding ShowServerPlans, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock
+                        FontSize="14"
+                        Visibility="{Binding UsesHostedSignIn, Converter={StaticResource BoolToVisibility}}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="WrapWholeWords">
+                        <Run Text="Built independently. Supported by subscribers." />
+                        <LineBreak />
+                        <Run Text="Choosing Personal helps support ongoing development and improvements to Kanban Tasker." />
+                    </TextBlock>
+                    <StackPanel Spacing="8" Visibility="{Binding ShowSignedOutPlanPreview, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding SignedOutPlanExplanation}" TextWrapping="WrapWholeWords" />
+                        <Button Content="Sign in to get started" Tag="Account" Click="SectionButton_Click" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+<ContentControl x:Name="UsageHeading" Visibility="{Binding ShowCommerce, Converter={StaticResource BoolToVisibility}}" Content="Usage" IsTabStop="True" Padding="0" Margin="0,20,0,4" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Left" AutomationProperties.Name="Usage" AutomationProperties.HeadingLevel="Level2" />
+            <controls:SettingsCard
+                x:Name="UsagePlaceholderCard"
+                Header="{Binding UsagePlaceholderTitle}"
+                Description="{Binding UsagePlaceholderDescription}"
+                ContentAlignment="Vertical"
+                HorizontalContentAlignment="Stretch"
+                Visibility="{Binding ShowUsagePlaceholder, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Spacing="8">
+                    <Button Content="Go to sign-in" Tag="Account" Click="SectionButton_Click"
+                        HorizontalAlignment="Left"
+                        Visibility="{Binding ShowPlaceholderSignInAction, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Content="View plan status" Tag="Plan" Click="SectionButton_Click"
+                        HorizontalAlignment="Left"
+                        Visibility="{Binding ShowUsagePlanStatusAction, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Content="Review account access" Tag="Account" Click="SectionButton_Click"
+                        HorizontalAlignment="Left"
+                        Visibility="{Binding ShowEnvironmentAccessDeniedCard, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </controls:SettingsCard>
+<controls:SettingsCard
+                ContentAlignment="Vertical"
+                Description="Workspace and plan limits for cloud features."
+                Header="Current access"
+                HorizontalContentAlignment="Stretch"
+                Visibility="{Binding ShowActiveBillingCard, Converter={StaticResource BoolToVisibility}}">
+                <Grid x:Name="AccessMetricsGrid" HorizontalAlignment="Stretch" ColumnSpacing="10" RowSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                        <StackPanel Spacing="4">
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="WORKSPACE" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding BillingWorkspaceAccess}" TextWrapping="WrapWholeWords" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                        <StackPanel Spacing="4">
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="AI" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding KoraAvailabilitySummary}" TextWrapping="WrapWholeWords" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                        <StackPanel Spacing="4">
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="BOARDS" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding BillingBoardLimit}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="3" Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                        <StackPanel Spacing="4">
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="TASKS" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding BillingTaskLimit}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="4" Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                        <StackPanel Spacing="4">
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="CREDITS" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding BillingCreditsRemaining}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                ContentAlignment="Vertical"
+                Description="Cloud attachment storage used by this account."
+                Header="Usage: attachment storage"
+                HorizontalContentAlignment="Stretch"
+                Visibility="{Binding ShowBillingStorageMeter, Converter={StaticResource BoolToVisibility}}">
+                <Border HorizontalAlignment="Stretch" Padding="14" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
+                    <StackPanel Spacing="8">
+                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding BillingStorageSummary}" TextWrapping="WrapWholeWords" />
+                        <ProgressBar Maximum="100" Value="{Binding BillingStoragePercent}" />
+                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding BillingStorageDetail}" TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+                </Border>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                ContentAlignment="Vertical"
+                Description="Included and purchased credits for hosted AI."
+                Header="Usage: AI credits"
+                HorizontalContentAlignment="Stretch"
+                Visibility="{Binding ShowActiveBillingCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel HorizontalAlignment="Stretch" Spacing="14">
+                    <StackPanel Spacing="4">
+                        <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="TOTAL AVAILABLE" />
+                        <TextBlock FontSize="28" FontWeight="SemiBold" Text="{Binding BillingCreditsRemaining}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Grid x:Name="AiCreditDetailsGrid" ColumnSpacing="14" RowSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="AiCreditSummary" Padding="14" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                          <StackPanel Spacing="12">
+                            <TextBlock Text="Balance details" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3" />
+                            <Grid x:Name="IncludedCreditBreakdown" HorizontalAlignment="Stretch" ColumnSpacing="16" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="{Binding BillingIncludedBalanceLabel}" TextWrapping="WrapWholeWords" />
+                                <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding BillingIncludedBalance}" TextWrapping="Wrap" />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Text="This period"
+                                    Visibility="{Binding ShowBillingIncludedPeriodBreakdown, Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    TextWrapping="Wrap"
+                                    Text="{Binding BillingCurrentPeriodCredits}"
+                                    Visibility="{Binding ShowBillingIncludedPeriodBreakdown, Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Text="Rolled over"
+                                    Visibility="{Binding ShowBillingIncludedPeriodBreakdown, Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Grid.Column="1"
+                                    TextWrapping="Wrap"
+                                    Text="{Binding BillingRolledOverCredits}"
+                                    Visibility="{Binding ShowBillingIncludedPeriodBreakdown, Converter={StaticResource BoolToVisibility}}" />
+                            </Grid>
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding BillingPurchasedCredits}" TextWrapping="WrapWholeWords" />
+                          </StackPanel>
+                        </Border>
+                        <Border x:Name="AiCreditActivityPanel" Grid.Column="1" Padding="14" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                          <StackPanel Spacing="12">
+                            <TextBlock Text="Usage &amp; adjustments" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3" />
+                            <Grid x:Name="AiCreditUsageBreakdown" ColumnSpacing="16" RowSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Used" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding BillingUsedCredits}" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="1" Text="Reserved" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" FontWeight="SemiBold" Text="{Binding BillingReservedCredits}" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="2" Text="Bonus" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" FontWeight="SemiBold" Text="{Binding BillingBonusCredits}" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="3" Text="Other" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" FontWeight="SemiBold" Text="{Binding BillingOtherCredits}" TextWrapping="Wrap" />
+                            </Grid>
+                          </StackPanel>
+                        </Border>
+                    </Grid>
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding BillingIncludedCreditStatus}" TextWrapping="WrapWholeWords" />
+                </StackPanel>
+            </controls:SettingsCard>
+
+<controls:SettingsCard
+                ContentAlignment="Vertical"
+                Description="Purchased credits roll over until used."
+                Header="Billing actions: AI credit packs"
+                HorizontalContentAlignment="Stretch"
+                Visibility="{Binding ShowCreditPacks, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel HorizontalAlignment="Stretch" Spacing="8">
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{Binding AiCreditPackStatus}"
+                        TextWrapping="WrapWholeWords"
+                        Visibility="{Binding ShowAiCreditPackStatus, Converter={StaticResource BoolToVisibility}}" />
+                    <ItemsRepeater ItemsSource="{Binding CreditPacks}" Visibility="{Binding IsCreditRegionAvailable, Converter={StaticResource BoolToVisibility}}">
+                        <ItemsRepeater.Layout>
+                            <UniformGridLayout
+                                x:Name="CreditPackLayout"
+                                ItemsStretch="Fill"
+                                MaximumRowsOrColumns="2"
+                                MinColumnSpacing="10"
+                                MinItemWidth="240"
+                                MinRowSpacing="10"
+                                Orientation="Horizontal" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Spacing="8">
+                                    <Button
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding DataContext.StartBillingCheckoutCommand, ElementName=AccountPlanRoot}"
+                                        CommandParameter="{Binding}"
+                                        Content="{Binding ButtonText}"
+                                        IsEnabled="{Binding DataContext.CanPurchaseAiCreditPacks, ElementName=AccountPlanRoot}" />
+                                    <StackPanel
+                                        x:Name="CreditCheckoutOpeningStatus"
+                                        Loaded="CheckoutOpeningStatus_Loaded"
+                                        Unloaded="CheckoutOpeningStatus_Unloaded"
+                                        DataContextChanged="CheckoutOpeningStatus_DataContextChanged"
+                                        HorizontalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="8"
+                                        Visibility="Collapsed">
+                                        <ProgressRing Width="16" Height="16"
+                                            IsActive="{Binding DataContext.StartBillingCheckoutCommand.IsRunning, ElementName=AccountPlanRoot}"
+                                            AutomationProperties.Name="Opening checkout" />
+                                        <TextBlock VerticalAlignment="Center"
+                                            AutomationProperties.LiveSetting="Polite"
+                                            Text="Opening checkout…"
+                                            TextWrapping="WrapWholeWords" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+            </controls:SettingsCard>
+<ContentControl x:Name="DeletionHeading" Content="Delete cloud account" IsTabStop="True" Padding="0" Margin="0,20,0,4" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Left" AutomationProperties.Name="Delete cloud account" AutomationProperties.HeadingLevel="Level2" Visibility="{Binding ShowAccountDeletionCard, Converter={StaticResource BoolToVisibility}}" />
+            <controls:SettingsCard Header="Account deletion status"
+                Visibility="{Binding ShowAccountDeletionRecovery, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" Spacing="10">
+                    <TextBlock Text="{Binding AccountDeletionRecoveryMessage}" TextWrapping="WrapWholeWords" />
+                    <Button Content="Check deletion status" Command="{Binding CheckAccountDeletionCommand}" HorizontalAlignment="Left" />
+                    <Button Content="Continue Apple verification" Command="{Binding ReauthorizeAccountDeletionCommand}" HorizontalAlignment="Left"
+                        Visibility="{Binding NeedsDeletionReauthorization, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </controls:SettingsCard>
+<controls:SettingsCard
+                x:Name="AccountDeletionCard"
+                Description="{Binding DeleteAccountDescription}"
+                Header="{Binding DeleteAccountHeading}"
+                Visibility="{Binding ShowAccountDeletionCard, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="10">
+                    <TextBlock Text="This permanently deletes cloud workspaces where you are the only member, sign-in methods, sessions, and connected Microsoft To Do integration data." TextWrapping="WrapWholeWords" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Billing records required for legal, tax, fraud, and support reasons may be retained with contact details removed." TextWrapping="WrapWholeWords" />
+                    <Button
+                        Click="DeleteAccountButton_Click"
+                        Content="Delete Kanban Tasker account"
+                        HorizontalAlignment="Left"
+                        IsEnabled="{Binding CanDeleteCloudAccount}" />
+                </StackPanel>
+            </controls:SettingsCard>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Page>

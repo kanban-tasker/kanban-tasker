@@ -1,0 +1,207 @@
+using KanbanTasker.Application.Identity;
+using KanbanTasker.Application.Workspaces;
+using KanbanTasker.DataAccess.Entities;
+
+namespace KanbanTasker.Api.Tests;
+
+public sealed class WorkspaceExportServiceTests
+{
+    [Fact]
+    public async Task ExportCurrentUserWorkspacesAsync_ExportsOnlyCurrentUsersActiveWorkspaces()
+    {
+        using var dbFactory = new TestDbFactory();
+        await SeedExportGraphAsync(dbFactory);
+
+        var service = new WorkspaceExportService(
+            dbFactory,
+            new FixedCurrentUserAccessor(new CurrentUser("microsoft", "current-subject", "Current User", "current@example.com", 1)));
+
+        var exports = await service.ExportCurrentUserWorkspacesAsync();
+
+        var export = Assert.Single(exports);
+        Assert.Equal("Current Workspace", export.Workspace.Name);
+        Assert.DoesNotContain(exports, item => item.Workspace.Name == "Archived Workspace");
+        Assert.DoesNotContain(exports, item => item.Workspace.Name == "Other Workspace");
+
+        var board = Assert.Single(export.Boards);
+        Assert.Equal("Planning Board", board.Name);
+        Assert.Equal(export.Boards.Count, export.Workspace.BoardCount);
+
+        var column = Assert.Single(export.Columns);
+        Assert.Equal("Backlog", column.ColumnName);
+
+        var task = Assert.Single(export.Tasks);
+        Assert.Equal("Exported task", task.Title);
+        Assert.Equal("UX", task.Tags);
+
+        var step = Assert.Single(export.Steps);
+        Assert.Equal("Step one", step.Title);
+        Assert.True(step.IsComplete);
+
+        var note = Assert.Single(export.NoteVersions);
+        Assert.Equal("Note body", note.Content);
+
+        var tag = Assert.Single(export.Tags);
+        Assert.Equal("UX", tag.Name);
+
+        var list = Assert.Single(export.Lists);
+        Assert.Equal("Checklist", list.Name);
+        Assert.Equal(export.Lists.Count, export.Workspace.ListCount);
+
+        var listItem = Assert.Single(export.ListItems);
+        Assert.Equal("List item", listItem.Title);
+        Assert.Equal("UX", listItem.Tags);
+
+        Assert.Equal(1, export.AttachmentCount);
+    }
+
+    [Fact]
+    public async Task ExportCurrentUserWorkspacesAsync_ResolvesLegacyProviderSubjectWhenProfileIdIsMissing()
+    {
+        using var dbFactory = new TestDbFactory();
+        await SeedExportGraphAsync(dbFactory);
+
+        var service = new WorkspaceExportService(
+            dbFactory,
+            new FixedCurrentUserAccessor(new CurrentUser("microsoft", "current-subject", "Current User", "current@example.com")));
+
+        var exports = await service.ExportCurrentUserWorkspacesAsync();
+
+        Assert.Collection(exports, export => Assert.Equal("Current Workspace", export.Workspace.Name));
+    }
+
+    private static async Task SeedExportGraphAsync(TestDbFactory dbFactory)
+    {
+        await using var db = dbFactory.CreateDbContext();
+
+        var currentUser = new UserProfileEntity
+        {
+            Provider = "microsoft",
+            SubjectId = "current-subject",
+            DisplayName = "Current User",
+            Email = "current@example.com"
+        };
+        var otherUser = new UserProfileEntity
+        {
+            Provider = "microsoft",
+            SubjectId = "other-subject",
+            DisplayName = "Other User",
+            Email = "other@example.com"
+        };
+        db.UserProfiles.AddRange(currentUser, otherUser);
+        await db.SaveChangesAsync();
+
+        var currentWorkspace = new WorkspaceEntity
+        {
+            Name = "Current Workspace",
+            Description = "Export me",
+            Slug = "current-workspace"
+        };
+        var archivedWorkspace = new WorkspaceEntity
+        {
+            Name = "Archived Workspace",
+            Description = "Skip me",
+            Slug = "archived-workspace",
+            ArchivedAt = DateTimeOffset.UtcNow
+        };
+        var otherWorkspace = new WorkspaceEntity
+        {
+            Name = "Other Workspace",
+            Description = "Skip other user",
+            Slug = "other-workspace"
+        };
+        db.Workspaces.AddRange(currentWorkspace, archivedWorkspace, otherWorkspace);
+        await db.SaveChangesAsync();
+
+        db.WorkspaceMembers.AddRange(
+            new WorkspaceMemberEntity { WorkspaceId = currentWorkspace.Id, UserProfileId = currentUser.Id },
+            new WorkspaceMemberEntity { WorkspaceId = archivedWorkspace.Id, UserProfileId = currentUser.Id },
+            new WorkspaceMemberEntity { WorkspaceId = otherWorkspace.Id, UserProfileId = otherUser.Id });
+
+        var board = new BoardEntity
+        {
+            WorkspaceId = currentWorkspace.Id,
+            Name = "Planning Board",
+            Notes = "Board notes"
+        };
+        db.Boards.Add(board);
+        await db.SaveChangesAsync();
+
+        db.Columns.Add(new ColumnEntity
+        {
+            BoardId = board.Id,
+            ColumnName = "Backlog",
+            Position = 1,
+            MaxTaskLimit = 10
+        });
+        db.Tags.Add(new TaskTagEntity
+        {
+            WorkspaceId = currentWorkspace.Id,
+            Name = "UX",
+            NormalizedName = "UX",
+            ColorHex = "#FDB022"
+        });
+        var taskList = new TaskListEntity
+        {
+            WorkspaceId = currentWorkspace.Id,
+            Name = "Checklist",
+            NormalizedName = "CHECKLIST",
+            SortOrder = 1
+        };
+        db.Lists.Add(taskList);
+        await db.SaveChangesAsync();
+
+        var task = new TaskEntity
+        {
+            BoardId = board.Id,
+            Title = "Exported task",
+            Description = "Task body",
+            Category = "Backlog",
+            PositionKey = 100,
+            Tags = "UX"
+        };
+        db.Tasks.Add(task);
+        await db.SaveChangesAsync();
+
+        db.Steps.Add(new TaskStepEntity
+        {
+            TaskId = task.Id,
+            Title = "Step one",
+            IsComplete = true,
+            Position = 1,
+            CompletedAt = DateTimeOffset.UtcNow
+        });
+        db.NoteVersions.Add(new TaskNoteVersionEntity
+        {
+            TaskId = task.Id,
+            Content = "Note body",
+            Version = 1
+        });
+        db.Attachments.Add(new TaskAttachmentEntity
+        {
+            WorkspaceId = currentWorkspace.Id,
+            TaskId = task.Id,
+            FileName = "file.txt",
+            OriginalFileName = "file.txt",
+            ContentType = "text/plain",
+            SizeBytes = 12,
+            StorageProvider = "local",
+            StoragePath = "attachments/file.txt",
+            UploadStatus = "active"
+        });
+        db.ListItems.Add(new TaskListItemEntity
+        {
+            ListId = taskList.Id,
+            Title = "List item",
+            Notes = "List notes",
+            Tags = "UX",
+            SortOrder = 1
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private sealed class FixedCurrentUserAccessor(CurrentUser currentUser) : ICurrentUserAccessor
+    {
+        public CurrentUser GetCurrentUser() => currentUser;
+    }
+}

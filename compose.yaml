@@ -1,0 +1,63 @@
+name: boards-sandbox
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: boards
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+    secrets: [postgres]
+    volumes: [database:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d boards"]
+      interval: 3s
+      retries: 40
+      timeout: 3s
+  identity:
+    image: quay.io/keycloak/keycloak:26.5.5
+    command: ["start-dev", "--http-port=51471", "--import-realm"]
+    # Wait for the realm, not just the JVM process.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/51471
+          printf 'GET /realms/boards/.well-known/openid-configuration HTTP/1.0\r\nHost: 127.0.0.1:51471\r\nConnection: close\r\n\r\n' >&3
+          head -n 1 <&3 | grep -Eq '^HTTP/1[.][01] 200 '
+      interval: 3s
+      timeout: 3s
+      retries: 60
+    ports:
+      - "127.0.0.1:51471:51471"
+      - "127.0.0.1:51470:51470"
+    volumes:
+      - ./.community/compose/realm.json:/opt/keycloak/data/import/boards-realm.json:ro
+  api:
+    build:
+      context: .
+      dockerfile: community/Dockerfile
+    # Same loopback issuer in the browser and on the server.
+    network_mode: service:identity
+    depends_on:
+      db: {condition: service_healthy}
+      identity: {condition: service_healthy, restart: true}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "51470"
+    volumes:
+      - ./.community/compose/appsettings.Local.json:/app/appsettings.Local.json:ro
+      - state:/state
+  web:
+    build:
+      context: ${BOARDS_WEB_DIR:-../kanban-tasker-web-react}
+      dockerfile: community/Dockerfile
+      args:
+        VITE_API_BASE_URL: http://127.0.0.1:51470
+    ports: ["127.0.0.1:51472:8080"]
+volumes:
+  database:
+  state:
+secrets:
+  postgres:
+    file: ./.community/compose/postgres

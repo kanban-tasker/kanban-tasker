@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\KanbanTasker.Shared\KanbanTasker.Shared.csproj" />
+    <ProjectReference Include="..\KanbanTasker.DataAccess\KanbanTasker.DataAccess.csproj" />
+    <ProjectReference Include="..\KanbanTasker.AI.Abstractions\KanbanTasker.AI.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.0" />
+    <PackageReference Include="Microsoft.ML.Tokenizers.Data.O200kBase" Version="2.0.0" />
+    <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.8" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="KanbanTasker.Api.Tests" />
+  </ItemGroup>
+
+</Project>

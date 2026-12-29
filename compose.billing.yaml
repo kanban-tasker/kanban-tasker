@@ -1,0 +1,29 @@
+services:
+  billing-demo:
+    build:
+      context: ${BOARDS_BILLING_DIR:-../billing}
+      dockerfile: community/Dockerfile
+      target: demo
+    network_mode: service:identity
+    depends_on:
+      identity: {condition: service_started}
+    tmpfs:
+      - /build/.local:uid=1000,gid=1000,mode=0700
+    healthcheck:
+      # Billing publishes this file atomically after it finishes seeding the
+      # disposable catalog and checks both clients. HTTP readiness comes first.
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          if (!require('node:fs').existsSync('/build/.local/boards.json')) process.exit(1)
+          fetch('http://127.0.0.1:51477/ready').then(r => process.exit(r.ok ? 0 : 1))
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  api:
+    depends_on:
+      billing-demo: {condition: service_healthy}
+    volumes:
+      - ./.community/compose/connected.json:/app/appsettings.Local.json:ro

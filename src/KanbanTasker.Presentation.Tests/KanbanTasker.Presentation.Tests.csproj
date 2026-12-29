@@ -1,0 +1,103 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KanbanTasker.AI.OpenAI\KanbanTasker.AI.OpenAI.csproj" />
+    <ProjectReference Include="..\KanbanTasker.Presentation\KanbanTasker.Presentation.csproj" />
+    <ProjectReference Include="..\KanbanTasker.DataAccess\KanbanTasker.DataAccess.csproj" />
+    <ProjectReference Include="..\KanbanTasker.Shared\KanbanTasker.Shared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\LocalByokAiProvider.cs" Link="WinUi\LocalByokAiProvider.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Boards\ModeAwareBoardReadService*.cs" Link="WinUi\%(Filename)%(Extension)" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Agenda\LocalAgendaChecklistSessionFactory.cs" Link="WinUi\LocalAgendaChecklistSessionFactory.cs" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\App.xaml.cs" LogicalName="WinUi.App.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\KanbanBoard\KanbanBoardControl.xaml.cs" LogicalName="WinUi.KanbanBoardControl.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\KanbanBoard\KanbanBoardControl.Viewport.cs" LogicalName="WinUi.KanbanBoardViewport.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Boards\BoardView.xaml.cs" LogicalName="WinUi.BoardView.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Boards\BoardView.xaml" LogicalName="WinUi.BoardView.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Boards\BoardView.TaskColumnPicker.cs" LogicalName="WinUi.TaskColumnPicker.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Boards\BoardsView.xaml.cs" LogicalName="WinUi.BoardsView.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Boards\BoardsView.xaml" LogicalName="WinUi.BoardsView.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Home\HomeView.xaml.cs" LogicalName="WinUi.HomeView.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Home\HomeView.xaml" LogicalName="WinUi.HomeView.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Home\MyPlateView.xaml" LogicalName="WinUi.MyPlateView.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\Agenda\AgendaTaskRow.xaml.cs" LogicalName="WinUi.AgendaTaskRow.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Scheduling\TaskSchedulerView.xaml" LogicalName="WinUi.TaskSchedulerView.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\Scheduler\KanbanSchedulerControl.xaml.cs" LogicalName="WinUi.KanbanSchedulerControl.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Tags\WorkspaceTagsView.xaml" LogicalName="WinUi.WorkspaceTagsView.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Tags\TaskTagPickerDialog.xaml" LogicalName="WinUi.TaskTagPickerDialog.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Shell\MainPage.xaml" LogicalName="WinUi.MainPage.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Shell\MainPage.xaml.cs" LogicalName="WinUi.MainPage.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Tags\WorkspaceTagsView.PagingViewport.cs" LogicalName="WinUi.WorkspaceTagsViewport.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Dialogs\QuickTaskDialog.xaml" LogicalName="WinUi.QuickTaskDialog.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Dialogs\QuickTaskDialog.xaml.cs" LogicalName="WinUi.QuickTaskDialog.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\KanbanBoard\KanbanColumnControl.xaml" LogicalName="WinUi.KanbanColumnControl.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\KanbanBoard\KanbanColumnControl.xaml.cs" LogicalName="WinUi.KanbanColumnControl.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\KanbanBoard\KanbanColumnControl.Viewport.cs" LogicalName="WinUi.KanbanColumnViewport.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\KanbanBoard\KanbanCardControl.xaml" LogicalName="WinUi.KanbanCardControl.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\KanbanBoard\KanbanCardControl.xaml.cs" LogicalName="WinUi.KanbanCardControl.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\ConfiguredColumnPickerControl.xaml" LogicalName="WinUi.ConfiguredColumnPicker.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Controls\ColumnEditPicker.cs" LogicalName="WinUi.ColumnEditPicker.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Ai\AiAssistantView.xaml" LogicalName="WinUi.AiAssistantView.Xaml" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Boards\BoardView.Columns.cs" LogicalName="WinUi.BoardColumnDialogs.Source" />
+    <EmbeddedResource Include="..\KanbanTasker.WinUI\Views\Boards\BoardDestinationDialog.cs" LogicalName="WinUi.BoardDestinationDialog.Source" />
+    <Compile Include="..\KanbanTasker.WinUI\Helpers\UnhandledExceptionDiagnostic.cs" Link="WinUi\UnhandledExceptionDiagnostic.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Helpers\QueuedViewportRestore.cs" Link="WinUi\QueuedViewportRestore.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Helpers\DelayedLoadingIndicator.cs" Link="WinUi\DelayedLoadingIndicator.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Helpers\ViewportCapture.cs" Link="WinUi\ViewportCapture.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Helpers\BoardRevealReadiness.cs" Link="WinUi\BoardRevealReadiness.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Helpers\BoardColumnSubscriptions.cs" Link="WinUi\BoardColumnSubscriptions.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Helpers\ScrollInputIntent.cs" Link="WinUi\ScrollInputIntent.cs" />
+    <Compile Include="..\KanbanTasker.Application\Ai\AiToolCallWorkspaceScope.cs" Link="Application\AiToolCallWorkspaceScope.cs" />
+    <Compile Include="..\KanbanTasker.Application\Ai\AiReadResultFormatter.cs" Link="Application\AiReadResultFormatter.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\LocalKanbanAiToolExecutor.cs" Link="WinUi\LocalKanbanAiToolExecutor.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\LocalAiAssistantService.cs" Link="WinUi\LocalAiAssistantService.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Tags\RemoteTagCatalogSession.cs" Link="WinUi\RemoteTagCatalogSession.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Workspaces\RemoteWorkspaceTagCatalogService.cs" Link="WinUi\RemoteWorkspaceTagCatalogService.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\ViewModels\Scheduling\TaskSchedulerViewModel.cs" Link="Source\TaskSchedulerViewModel.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\ViewModels\Scheduling\TaskSchedulerViewModel.Paging.cs" Link="Source\TaskSchedulerViewModel.Paging.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\ViewModels\Scheduling\TaskSchedulerViewModel.CloudEditor.cs" Link="Source\TaskSchedulerViewModel.CloudEditor.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\ViewModels\Scheduling\TaskSchedulerViewModel.Columns.cs" Link="Source\TaskSchedulerViewModel.Columns.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Models\SchedulerViewOption.cs" Link="Source\SchedulerViewOption.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Models\SchedulerDisplayModeOption.cs" Link="Source\SchedulerDisplayModeOption.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Controls\Scheduler\ScheduleLayoutCalculator.cs" Link="Source\ScheduleLayoutCalculator.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Controls\Scheduler\ScheduleVisualOccurrence.cs" Link="Source\ScheduleVisualOccurrence.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Agenda\RemoteAgendaService.cs" Link="WinUi\RemoteAgendaService.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Agenda\RemoteAgendaService.Paging.cs" Link="WinUi\RemoteAgendaService.Paging.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Boards\RemoteBoardReadService.cs" Link="WinUi\RemoteBoardReadService.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Boards\RemoteBoardReadService.Paging.cs" Link="WinUi\RemoteBoardReadService.Paging.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Boards\RemoteBoardReadService.Destinations.cs" Link="WinUi\RemoteBoardReadService.Destinations.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Boards\RemoteBoardReadService.Tasks.cs" Link="WinUi\RemoteBoardReadService.Tasks.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Boards\RemoteBoardReadService.Mutations.cs" Link="WinUi\RemoteBoardReadService.Mutations.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Boards\RemoteBoardReadService.Tags.cs" Link="WinUi\RemoteBoardReadService.Tags.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Boards\RemoteBoardReadService.History.cs" Link="WinUi\RemoteBoardReadService.History.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Lists\RemoteListItemPageReader.cs" Link="WinUi\RemoteListItemPageReader.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Lists\RemoteListItemPageReader.Catalog.cs" Link="WinUi\RemoteListItemPageReader.Catalog.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Lists\RemoteListItemPageReader.Position.cs" Link="WinUi\RemoteListItemPageReader.Position.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\DataMode\Lists\RemoteListItemPageReader.Mutations.cs" Link="WinUi\RemoteListItemPageReader.Mutations.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Billing\BillingReadCooldownStore.cs" Link="WinUi\BillingReadCooldownStore.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Billing\BillingReturnUrls.cs" Link="WinUi\BillingReturnUrls.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Billing\IndependentBillingCatalog.cs" Link="WinUi\IndependentBillingCatalog.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Workspaces\RemoteWorkspaceSelectionDataSource.cs" Link="WinUi\RemoteWorkspaceSelectionDataSource.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Workspaces\RemoteWorkspaceSelectionDataSource.Paging.cs" Link="WinUi\RemoteWorkspaceSelectionDataSource.Paging.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Workspaces\IWorkspaceSelectionDataSource.cs" Link="WinUi\IWorkspaceSelectionDataSource.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\RemoteAiConversationStore.cs" Link="WinUi\RemoteAiConversationStore.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\RemoteAiConversationStore.History.cs" Link="WinUi\RemoteAiConversationStore.History.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\RemoteAiConversationStore.Exchanges.cs" Link="WinUi\RemoteAiConversationStore.Exchanges.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\AiWorkspaceContextProvider.cs" Link="WinUi\AiWorkspaceContextProvider.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\AiWorkspaceContextProvider.Remote.cs" Link="WinUi\AiWorkspaceContextProvider.Remote.cs" />
+    <Compile Include="..\KanbanTasker.WinUI\Services\Ai\AiWorkspaceContextProvider.Options.cs" Link="WinUi\AiWorkspaceContextProvider.Options.cs" />
+  </ItemGroup>
+</Project>
