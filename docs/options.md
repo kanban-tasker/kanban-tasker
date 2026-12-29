@@ -429,7 +429,7 @@ Server-side model and output budget. Independent AI requires the feature flag an
 
 ### AiRegion
 
-Geographic availability checks default to `GeoIP`. Only AI-enabled `SelfHosted` installations with Billing disabled can use [SingleCountry](configuration.md#private-installation-in-one-country-without-geoip). The operator must restrict the entire API to the configured country. [Source](../src/KanbanTasker.Api/Ai/Region/AiRegionOptions.cs)
+Geographic availability checks default to `GeoIP`, which is required for `Managed`. With AI enabled, either self-hosted profile can [delegate regional access to the operator](configuration.md#delegate-regional-access-to-the-operator) using `Disabled` without a country code or database. Only `SelfHosted` with AI enabled and Billing disabled can use [SingleCountry](configuration.md#private-installation-in-one-country-without-geoip). Specify a country code only in that mode. [Source](../src/KanbanTasker.Api/Ai/Region/AiRegionRegistration.cs)
 
 | Environment variable | Type | Initial value |
 | --- | --- | --- |

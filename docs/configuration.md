@@ -51,7 +51,27 @@ The `SelfHosted` profile can use Kora without connecting to Billing. Model usage
 
 Use `Installation__Profile=SelfHosted` and `Billing__Enabled=false`. Set `Features__AiEnabled=true` and provide `OpenAI__ApiKey` to the **API process** through your deployment's secret store. Startup rejects an enabled feature with a missing key. Set `OpenAI__Model` to a Responses API model available to that operator and choose `OpenAI__MaxOutputTokens`. The settings for running Kora locally inside the Windows app are separate.
 
-Choose one way to establish location. Check [OpenAI's current supported countries and territories](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories) before offering access. OpenAI may suspend accounts that provide access outside supported locations.
+Choose who verifies the location of people using Kora. Check [OpenAI's current supported countries and territories](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories) before offering access. OpenAI may suspend accounts that provide access outside supported locations.
+
+| `AiRegion__Mode` | Supported profiles | How location restrictions are enforced |
+| --- | --- | --- |
+| `GeoIP` (default) | All | The API uses trusted ingress and a local country database. Recommended for a public server. |
+| `Disabled` | `SelfHosted`, `SelfHostedWithBilling` | The operator handles access restrictions outside Kanban. No location settings required. |
+| `SingleCountry` | `SelfHosted` | A private site restricts physical access and the API checks the site's configured country against its allowlist. |
+
+If Kora is off, leave the region settings unset. Independent installations already skip the database updater when AI is disabled.
+
+### Delegate regional access to the operator
+
+If you run an independent server with Kora enabled and manage provider access yourself, set this one API environment variable and restart the server.
+
+```dotenv
+AiRegion__Mode=Disabled
+```
+
+Remove any `AiRegion__CountryCode`, database path, Blob URI, age limit or verified ingress setting first. With this mode the API does no IP lookup, country allowlist check, or database download. The availability endpoint reports `operator-managed-v1`. An available result means Kanban imposes no regional restriction. The provider can still refuse requests.
+
+Use your own server key. As the provider account holder, you are responsible for restricting access to supported locations, including when users connect remotely. See [OpenAI's Services Agreement](https://openai.com/policies/services-agreement/) for end-user and geographic restrictions. Sign-in, workspace permissions, rate limits and any configured Billing plan and credit checks still apply. The official `Managed` profile refuses to start in this mode.
 
 ### GeoIP by default
 
@@ -60,7 +80,7 @@ Choose one way to establish location. Check [OpenAI's current supported countrie
 
 ### Private installation in one country without GeoIP
 
-Use `SingleCountry` only if you can restrict the **entire API** to people physically present in one supported country, for example on a private workplace network without remote access. You are responsible for enforcing that restriction, including for the anonymous availability endpoint. An email allowlist or the server's location alone cannot establish where a person is. Keep GeoIP for public or multi-country access.
+Use `SingleCountry` only if you can restrict the **entire API** to people physically present in one supported country, for example on a private workplace network without remote access. You are responsible for enforcing that restriction, including for the anonymous availability endpoint. An email allowlist or the server's location alone cannot establish where a person is. For public or multi-country access, prefer GeoIP.
 
 This example assumes the private installation and its users are confined to the United States.
 
