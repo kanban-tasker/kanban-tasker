@@ -12,6 +12,12 @@ Review [migration modes](hosting.md#runtime-and-migrations) and [desktop data lo
 4. Capture one consistent recovery point. Keep the PostgreSQL dump, roles and extensions, all objects, filesystem indexes, data protection key ring and any keys required to unlock it, private configuration, identity provider state and recovery instructions together. Store the backup encrypted outside the checkout and test access from a separate machine. Back up a connected Billing database and its configuration separately at the same boundary.
 5. For local Windows data close the application first, then back up the complete application data directory, including the SQLite database and any journal side files. Preserve the package identity and publisher across updates.
 
+### Restarting behind a reverse proxy
+
+Record the trusted proxy addresses and networks before the first start. They form part of the API's configuration identity. Preserve them on the recovery host or complete the supported topology transition before changing them. A different network can prevent admission even when no instance is running. Do not clear the recorded identity or broaden proxy trust to force a restart.
+
+For a custom stack, stop ingress first. Drain the API and workers while PostgreSQL and object storage are still reachable. Stop the identity service while its database is available. Confirm the previous API has released its membership before taking the snapshots. If the database went down first, check the recorded lease expiry and confirm the old instance has stopped. Wait for the lease to expire before restarting the replacement.
+
 ## Practice with the default Compose example
 
 These PowerShell 7 commands cover the disposable disk-backed example only. Start from the original API checkout with the intended Compose project selected. Use a fresh private backup directory on an encrypted volume. The sample contains generated account passwords and private signing material. Use a dedicated shell. Never print or commit its contents.
