@@ -43,23 +43,30 @@ public sealed class AiAssistantCheckoutFeedbackTests
     }
 
     [Theory]
-    [InlineData(AiAvailabilityDto.Unsupported)]
-    [InlineData(AiAvailabilityDto.Unverified)]
-    [InlineData(AiAvailabilityDto.Unavailable)]
-    public async Task RegionalDenialPreservesDraftAndDoesNotWriteConversation(string reason)
+    [InlineData(AiAvailabilityDto.Unsupported, false)]
+    [InlineData(AiAvailabilityDto.Unverified, false)]
+    [InlineData(AiAvailabilityDto.Unavailable, false)]
+    [InlineData(AiAvailabilityDto.Unsupported, true)]
+    [InlineData(AiAvailabilityDto.Unverified, true)]
+    [InlineData(AiAvailabilityDto.Unavailable, true)]
+    public async Task RegionalDenialPreservesDraftAndDoesNotWriteConversation(string reason, bool independent)
     {
+        var backend = Stub<IBackendSessionService>();
+        ((Proxy)(object)backend).ServerSignIn = independent;
         var billing = Stub<IClientBillingService>();
         var conversations = Stub<IClientAiConversationStore>();
         var model = new AiAssistantViewModel(RegionApiFixture.Create(new(false, reason, "test")), Stub<IAiAssistantService>(),
             Stub<IAiToolExecutor>(), Stub<ILocalOpenAiCredentialService>(), new ConfigurationBuilder().Build(),
             billing, Stub<IBillingCheckoutReturnCoordinator>(), Stub<INavigationService>(),
             Stub<IAiWorkspaceContextProvider>(), Stub<IWorkspaceSelectionService>(),
-            Stub<ITaskActivityRefreshNotifier>(), conversations, Stub<IBackendSessionService>());
+            Stub<ITaskActivityRefreshNotifier>(), conversations, backend);
         model.Prompt = "Keep my draft";
 
         await ((IAsyncRelayCommand)model.SendCommand).ExecuteAsync(null);
 
         Assert.Equal("Keep my draft", model.Prompt);
+        Assert.Equal(!independent && reason != AiAvailabilityDto.Unavailable,
+            model.RegionalNotice.Contains("credits", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(0, ((Proxy)(object)conversations).ConversationWrites);
         Assert.False(model.IsRegionAvailable);
         Assert.False(model.ShowCreditPacks);

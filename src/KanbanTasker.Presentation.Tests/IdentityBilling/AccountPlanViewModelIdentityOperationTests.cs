@@ -1018,6 +1018,7 @@ public sealed partial class AccountPlanViewModelIdentityOperationTests
 
     private sealed class FakeBackendSessionService : IBackendSessionService
     {
+        public bool UsesServerSignIn { get; init; }
         public long AuthenticationGeneration { get; set; }
         public event EventHandler<BackendSessionChangedEventArgs>? SessionChanged;
         public void RaiseSessionChanged(BackendSessionChangeReason reason) => SessionChanged?.Invoke(this, new(reason));

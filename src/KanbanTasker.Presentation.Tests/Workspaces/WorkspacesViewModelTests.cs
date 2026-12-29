@@ -65,6 +65,7 @@ public sealed class WorkspacesViewModelTests
 
     public class SessionProxy : DispatchProxy
     {
+        public bool ServerSignIn;
         public int Id = 7;
         public long Generation = 1;
         public Action? BeforeCommit;
@@ -72,6 +73,7 @@ public sealed class WorkspacesViewModelTests
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             if (method!.Name == "GetRememberedUser") return new AuthUserDto { Id = Id };
+            if (method.Name == "get_UsesServerSignIn") return ServerSignIn;
             if (method.Name == "get_AuthenticationGeneration") return Generation;
             if (method.Name == "add_SessionChanged") Changed += (EventHandler<BackendSessionChangedEventArgs>)args![0]!;
             if (method.Name == "remove_SessionChanged") Changed -= (EventHandler<BackendSessionChangedEventArgs>)args![0]!;

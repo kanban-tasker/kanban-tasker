@@ -182,7 +182,9 @@ public sealed class WinUiBillingService(
             return new ClientBillingSnapshot(
                 ClientBillingState.Unavailable,
                 "Sign in required",
-                "Sign in again to refresh cloud billing and workspace access.",
+                backendSessionService.UsesServerSignIn
+                    ? "Sign in again to refresh workspace access."
+                    : "Sign in again to refresh cloud billing and workspace access.",
                 null,
                 null,
                 null,
@@ -307,7 +309,9 @@ public sealed class WinUiBillingService(
                 var currentToken = await apiAccessTokenProvider.GetAccessTokenAsync(cancellationToken);
                 EnsureCheckoutOwner(accountId, authenticationGeneration, cancellationToken);
                 if (currentToken != accessToken)
-                    throw new CloudSessionRefreshUnavailableException("Your cloud session refreshed during billing verification. Refresh billing again.");
+                    throw new CloudSessionRefreshUnavailableException(backendSessionService.UsesServerSignIn
+                        ? "Your session changed while checking access. Please refresh again."
+                        : "Your cloud session refreshed during billing verification. Refresh billing again.");
             }
             if (ex is KanbanApiException apiException && CloudEnvironmentAccessDeniedException.Matches(apiException))
             {
@@ -342,10 +346,18 @@ public sealed class WinUiBillingService(
             }
 
             var deletionPending = ex is KanbanApiException { Code: "account_deletion_in_progress" };
-            var title = deletionPending ? "Account deletion" : isUnauthorized ? "Sign in required" : "Billing unavailable";
-            var message = deletionPending ? "Your account deletion is processing. Open Account & plan to check its status." : isUnauthorized
-                ? "Sign in from Account & plan to load billing and workspace access."
-                : $"Unable to load billing status: {ex.Message}";
+            var independent = backendSessionService.UsesServerSignIn;
+            var title = deletionPending ? "Account deletion" : isUnauthorized ? "Sign in required"
+                : independent ? "Access unavailable" : "Billing unavailable";
+            var message = (deletionPending, isUnauthorized, independent) switch
+            {
+                (true, _, true) => "Your account deletion is processing. Open Account to check its status.",
+                (true, _, false) => "Your account deletion is processing. Open Account & plan to check its status.",
+                (_, true, true) => "Sign in from Account to check workspace access.",
+                (_, true, false) => "Sign in from Account & plan to load billing and workspace access.",
+                (_, _, true) => "Your server could not verify access. Check the connection and retry.",
+                _ => $"Unable to load billing status: {ex.Message}"
+            };
             return new ClientBillingSnapshot(
                 ClientBillingState.Unavailable,
                 title,
@@ -366,11 +378,13 @@ public sealed class WinUiBillingService(
         }
     }
 
-    private static ClientBillingSnapshot CreateBillingCooldownSnapshot() =>
+    private ClientBillingSnapshot CreateBillingCooldownSnapshot() =>
         CreateCloudUnavailableSnapshot() with
         {
-            Title = "Billing refresh paused",
-            Message = "Billing is temporarily limiting requests. Please wait before refreshing again."
+            Title = backendSessionService.UsesServerSignIn ? "Access refresh paused" : "Billing refresh paused",
+            Message = backendSessionService.UsesServerSignIn
+                ? "Your server is temporarily limiting requests. Please wait before refreshing again."
+                : "Billing is temporarily limiting requests. Please wait before refreshing again."
         };
 
     private static ClientBillingSnapshot CreateCloudUnavailableSnapshot() =>

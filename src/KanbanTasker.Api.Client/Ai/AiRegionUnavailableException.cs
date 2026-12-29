@@ -14,8 +14,12 @@ public sealed class AiRegionUnavailableException(string? reason) : Exception(Mes
         _ => false
     };
 
-    public static string MessageFor(string? reason) => reason switch
+    public static string MessageFor(string? reason) => MessageFor(reason, includeCredits: true);
+
+    public static string MessageFor(string? reason, bool includeCredits) => reason switch
     {
+        AiAvailabilityDto.Unsupported when !includeCredits => "Kora isn't available in your current region. Your boards are unchanged.",
+        AiAvailabilityDto.Unverified when !includeCredits => "Kora couldn't verify your current region. Your boards are unchanged.",
         AiAvailabilityDto.Unsupported => "Kora isn't available in your current region. Your boards and existing credits are unchanged.",
         AiAvailabilityDto.Unverified => "Kora couldn't verify your current region. Your boards and existing credits are unchanged.",
         _ => "Kora's regional availability check is temporarily unavailable. Please try again later."

@@ -15,7 +15,8 @@ public sealed class LocalByokRegionTests
     [Fact]
     public async Task Denied_byok_preflight_sends_neither_key_nor_local_content_and_never_dispatches_tools()
     {
-        using var http = new HttpClient(new DeniedAvailability()) { BaseAddress = new("https://kanban.test/") };
+        using var http = new HttpClient(new Availability(new(false, AiAvailabilityDto.Unsupported, "test")))
+            { BaseAddress = new("https://kanban.test/") };
         var provider = new LocalByokAiProvider(new Credentials(), new UnusedSettings(),
             new ConfigurationBuilder().Build(), new KanbanApiClient(http));
         await Assert.ThrowsAsync<AiRegionUnavailableException>(() => provider.CompleteAsync(
@@ -23,7 +24,22 @@ public sealed class LocalByokRegionTests
             (_, _) => throw new InvalidOperationException("No tools should run")));
     }
 
-    private sealed class DeniedAvailability : HttpMessageHandler
+    [Fact]
+    public async Task LocalKeyUsesTheOperatorsAnonymousDecisionBeforeProviderSetup()
+    {
+        using var http = new HttpClient(new Availability(new(true, null, "operator-managed-v1")))
+            { BaseAddress = new("https://kanban.test/") };
+        var provider = new LocalByokAiProvider(new Credentials(), new UnusedSettings(),
+            new ConfigurationBuilder().Build(), new KanbanApiClient(http));
+
+        // Stop at model selection. No real provider is constructed and no API key leaves the test.
+        var stop = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.CompleteAsync(
+            new AiChatRequest([new("user", "private local task content")]), [],
+            (_, _) => throw new InvalidOperationException("No tools should run")));
+        Assert.Equal("Provider configuration must not be reached", stop.Message);
+    }
+
+    private sealed class Availability(AiAvailabilityDto decision) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -33,7 +49,7 @@ public sealed class LocalByokRegionTests
             Assert.Null(request.Content);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = JsonContent.Create(new AiAvailabilityDto(false, AiAvailabilityDto.Unsupported, "test"))
+                Content = JsonContent.Create(decision)
             });
         }
     }

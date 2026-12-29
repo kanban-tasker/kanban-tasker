@@ -17,7 +17,7 @@ public sealed partial class AccountPlanViewModel
 
     private string CreditRegionNotice => _creditRegion is null
         ? "Checking Kora regional availability…"
-        : AiRegionUnavailableException.MessageFor(_creditRegion.Reason);
+        : AiRegionUnavailableException.MessageFor(_creditRegion.Reason, includeCredits: ShowCommerce);
 
     public async Task RefreshRegionalAvailabilityAsync()
     {

@@ -5,6 +5,20 @@ namespace KanbanTasker.Presentation.Tests;
 
 public sealed partial class AccountPlanViewModelIdentityOperationTests
 {
+    [Fact]
+    public async Task IndependentAccountDoesNotAdvertiseCreditsBeforeMeteredAccessIsConfirmed()
+    {
+        var model = CreateViewModel(new FakeBackendSessionService { UsesServerSignIn = true },
+            regionalApi: RegionApiFixture.Create(new(false, AiAvailabilityDto.Unverified, "test")));
+
+        await model.RefreshRegionalAvailabilityAsync();
+
+        Assert.False(model.ShowCommerce);
+        Assert.Equal("Account", model.AccountTitle);
+        Assert.False(model.IsCreditRegionAvailable);
+        Assert.DoesNotContain("credit", model.AiCreditPackStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(AiAvailabilityDto.Unsupported)]
     [InlineData(AiAvailabilityDto.Unverified)]

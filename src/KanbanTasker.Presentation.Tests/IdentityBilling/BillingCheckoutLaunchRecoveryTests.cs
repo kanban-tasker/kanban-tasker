@@ -9,6 +9,25 @@ namespace KanbanTasker.Presentation.Tests.IdentityBilling;
 
 public sealed class BillingCheckoutLaunchRecoveryTests
 {
+    [Theory]
+    [InlineData("kanban-community", "Account")]
+    [InlineData("hosted-test", "Account & plan")]
+    public async Task SignInCallbackUsesTheCorrectAccountScreenAndConsumesTheMessageOnce(string scheme, string label)
+    {
+        var coordinator = new ExternalAuthReturnCoordinator(
+            DispatchProxy.Create<INavigationService, AiAssistantCheckoutFeedbackTests.Proxy>(), new JsonSettings(),
+            DispatchProxy.Create<ILoggerService, AiAssistantCheckoutFeedbackTests.Proxy>(),
+            new WinUI.Configuration.ClientEnvironmentOptions { ProtocolScheme = scheme });
+        using var attempt = coordinator.BeginAttempt($"{scheme}://auth/google", ExternalAuthOperation.SignIn);
+        coordinator.QueueActivationUri(new Uri(attempt.ReturnUrl + "&googleAuthError=account_link_required"));
+        await coordinator.ProcessPendingAsync();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => attempt.Completion);
+        Assert.EndsWith($"link Google in {label}.", error.Message);
+        Assert.Equal(error.Message, coordinator.ConsumeStatusMessage());
+        Assert.Null(coordinator.ConsumeStatusMessage());
+    }
+
     [Fact]
     public void MultipleLaunchesSurviveGenerationResetWithoutCreatingPendingPaymentState()
     {

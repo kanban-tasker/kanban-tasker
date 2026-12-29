@@ -196,6 +196,44 @@ public sealed class WorkspaceImportServiceTests
         Assert.Equal(0, await db.Boards.CountAsync());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Operation_AfterMobileProvisioningReusesOnlyAnEmptyWorkspaceAndSurvivesRetry(bool populated)
+    {
+        await using var fixture = await WorkspaceImportFixture.CreateAsync();
+        var mobileId = fixture.EmptyWorkspaceId;
+        string originalName;
+        await using (var mobile = await fixture.CreateDbContextAsync())
+        {
+            originalName = (await mobile.Workspaces.SingleAsync()).Name;
+            if (populated)
+            {
+                mobile.Boards.Add(new BoardEntity { WorkspaceId = mobileId, Name = "Mobile board" });
+                await mobile.SaveChangesAsync();
+            }
+        }
+
+        var gate = new RecordingBillingFeatureGate();
+        var request = Operation();
+        var imported = await fixture.CreateSubject(gate).ImportOperationAsync(request);
+        var retry = await fixture.CreateSubject(new RecordingBillingFeatureGate()).ImportOperationAsync(request);
+        var importedId = imported.Result.Workspace.Id;
+        Assert.Equal(importedId, retry.Result.Workspace.Id);
+        Assert.Equal(populated ? 1 : 0, gate.IncomingWorkspaceCount);
+        Assert.Equal(!populated, importedId == mobileId);
+
+        await using var db = await fixture.CreateDbContextAsync();
+        Assert.Equal(1, await db.WorkspaceImportReceipts.CountAsync());
+        Assert.Equal(populated ? 2 : 1, await db.Workspaces.CountAsync());
+        Assert.Equal(importedId, (await db.Boards.SingleAsync(b => b.Name == "Disposable board")).WorkspaceId);
+        if (populated)
+        {
+            Assert.Equal(originalName, (await db.Workspaces.SingleAsync(w => w.Id == mobileId)).Name);
+            Assert.Equal("Mobile board", (await db.Boards.SingleAsync(b => b.WorkspaceId == mobileId)).Name);
+        }
+    }
+
     private static WorkspaceImportOperationRequestDto Operation() => new(Guid.NewGuid(), new WorkspaceImportRequestDto
     {
         Workspace = new WorkspaceDto { Id = 500, Name = "Disposable import operation" },

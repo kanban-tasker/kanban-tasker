@@ -174,6 +174,16 @@ public sealed partial class BoardsDiscoveryPagingTests
         Assert.Empty(model.BoardList);
     }
 
+    [Theory]
+    [InlineData(true, "Account")]
+    [InlineData(false, "Account & plan")]
+    public void CloudRecoveryUsesTheAvailableAccountScreen(bool independent, string label)
+    {
+        using var model = Create(out _, out var session);
+        session.ServerSignIn = independent;
+        Assert.StartsWith($"Open {label} to refresh", model.CloudRecoveryText);
+    }
+
     private static BoardsViewModel Create(out Source source, out WorkspacesViewModelTests.SessionProxy session)
     {
         var reader = DispatchProxy.Create<IPagedReader, Source>();

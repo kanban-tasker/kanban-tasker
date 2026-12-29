@@ -12,7 +12,10 @@ public sealed partial class AiAssistantViewModel
     public bool ShowRegionalNotice => !IsRegionAvailable;
     public string RegionalNotice => _regionalAvailability is null
         ? "Checking Kora regional availability…"
-        : AiRegionUnavailableException.MessageFor(_regionalAvailability.Reason);
+        : RegionalMessage(_regionalAvailability.Reason);
+
+    private string RegionalMessage(string? reason) =>
+        AiRegionUnavailableException.MessageFor(reason, includeCredits: !_backendSessionService.UsesServerSignIn || ShowCreditWallet);
 
     public async Task RefreshRegionalAvailabilityAsync()
     {

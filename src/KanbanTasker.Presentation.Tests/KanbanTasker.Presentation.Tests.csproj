@@ -105,6 +105,8 @@
     <Compile Include="../KanbanTasker.WinUI/Services/Auth/AppleAuthReturnCoordinator.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Services/Billing/BillingReturnAttemptStore*.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Services/Billing/BillingCheckoutReturn*.cs" Link="WinUi/%(Filename)%(Extension)" />
+    <Compile Include="../KanbanTasker.WinUI/Services/Billing/IBillingBrowserLauncher.cs" Link="WinUi/%(Filename)%(Extension)" />
+    <Compile Include="../KanbanTasker.WinUI/Services/Billing/WinUiBillingService.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Services/ScopedSettingsService.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Configuration/IndependentSettingsScope.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Configuration/ClientEnvironmentOptions.cs" Link="WinUi/%(Filename)%(Extension)" />

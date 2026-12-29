@@ -65,7 +65,7 @@ public sealed class ExternalAuthReturnCoordinator(
                     // A stale return must not navigate/refresh a newer operation's page.
                     if (attempt == null)
                     {
-                        StoreStatusMessage("This sign-in return is no longer active. Start sign-in again from Account & plan.");
+                        StoreStatusMessage($"This sign-in return is no longer active. Start sign-in again from {AccountLabel}.");
                         navigationService.NavigateTo(NavigationPageKeys.AccountPlanPage,
                             new AccountPlanNavigationRequest(AccountPlanSection.Account));
                     }
@@ -93,7 +93,13 @@ public sealed class ExternalAuthReturnCoordinator(
         return Task.CompletedTask;
     }
 
-    private static bool TryReadResult(ExternalAuthOperation operation, Uri uri, Dictionary<string, string> query,
+    // A failed sign-in cannot establish whether the independent server offers plans.
+    private string AccountLabel => clientEnvironment.ProtocolScheme == "kanban-community" ? "Account" : "Account & plan";
+
+    private string NormalizeAccountLabel(string message) =>
+        message.Replace("Account & plan", AccountLabel, StringComparison.OrdinalIgnoreCase);
+
+    private bool TryReadResult(ExternalAuthOperation operation, Uri uri, Dictionary<string, string> query,
         out string? result, out string? error)
     {
         result = null;
@@ -136,12 +142,12 @@ public sealed class ExternalAuthReturnCoordinator(
                 "appleAuthError" => FormatAppleAuthError(code, message),
                 "googleAuthError" => FormatGoogleAuthError(code, message),
                 "identityReauthorizationError" => string.IsNullOrWhiteSpace(message) ? "Identity verification could not be completed." : message,
-                "appleReauthorizationError" => "Apple account deletion verification could not be completed. Try again from Account & plan.",
+                "appleReauthorizationError" => $"Apple account deletion verification could not be completed. Try again from {AccountLabel}.",
                 _ => "Browser sign-in was canceled or failed."
             };
             // Older servers still name Settings in native account-action fallbacks.
             // Keep this desktop presentation translation out of the shared API contract.
-            error = error.Replace("from Settings", "from Account & plan", StringComparison.OrdinalIgnoreCase);
+            error = NormalizeAccountLabel(error.Replace("from Settings", $"from {AccountLabel}", StringComparison.OrdinalIgnoreCase));
             return true;
         }
         var expected = operation switch
@@ -174,7 +180,8 @@ public sealed class ExternalAuthReturnCoordinator(
             }
             _statusMessage = null;
             settingsService.Set(PendingStatusSetting, string.Empty);
-            return message?.Scope == ReadFeedbackScope() ? message?.Message : null;
+            return message?.Scope == ReadFeedbackScope() && message?.Message is string text
+                ? NormalizeAccountLabel(text) : null;
         }
     }
 
@@ -265,7 +272,7 @@ public sealed class ExternalAuthReturnCoordinator(
             : message;
     }
 
-    private static string FormatAppleAuthError(string code, string message)
+    private string FormatAppleAuthError(string code, string message)
     {
         if (code.Equals("identity_link_conflict", StringComparison.OrdinalIgnoreCase))
         {
@@ -273,15 +280,15 @@ public sealed class ExternalAuthReturnCoordinator(
         }
 
         return string.IsNullOrWhiteSpace(message)
-            ? "Apple sign-in could not be completed. Try again from Account & plan."
+            ? $"Apple sign-in could not be completed. Try again from {AccountLabel}."
             : message;
     }
 
-    private static string FormatGoogleAuthError(string code, string message)
+    private string FormatGoogleAuthError(string code, string message)
     {
         if (code.Equals("account_link_required", StringComparison.OrdinalIgnoreCase))
         {
-            return "An account already uses this verified email. Sign in with Microsoft or Apple, then link Google in Account & plan.";
+            return $"An account already uses this verified email. Sign in with Microsoft or Apple, then link Google in {AccountLabel}.";
         }
 
         if (code.Equals("identity_link_conflict", StringComparison.OrdinalIgnoreCase))
@@ -290,7 +297,7 @@ public sealed class ExternalAuthReturnCoordinator(
         }
 
         return string.IsNullOrWhiteSpace(message)
-            ? "Google sign-in could not be completed. Try again from Account & plan."
+            ? $"Google sign-in could not be completed. Try again from {AccountLabel}."
             : message;
     }
 }

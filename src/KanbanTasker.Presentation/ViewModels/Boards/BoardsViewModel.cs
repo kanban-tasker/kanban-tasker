@@ -206,8 +206,9 @@ public partial class BoardsViewModel : Observable, IDisposable
         CloudRecoveryKind.AccessEnded or
         CloudRecoveryKind.EnvironmentAccessDenied;
     public bool HasBlockingRecovery => _cloudRecovery != CloudRecoveryKind.None;
+    private string AccountLabel => _backendSession?.UsesServerSignIn == true ? "Account" : "Account & plan";
     public string LoadErrorActionText => _cloudRecovery is CloudRecoveryKind.AccessEnded or CloudRecoveryKind.EnvironmentAccessDenied
-        ? _backendSession?.UsesServerSignIn == true ? "Open Account" : "Open Account & plan"
+        ? $"Open {AccountLabel}"
         : "Retry";
     public ICommand LoadErrorActionCommand => _cloudRecovery is CloudRecoveryKind.AccessEnded or CloudRecoveryKind.EnvironmentAccessDenied
         ? OpenAccountPlanCommand
@@ -227,7 +228,7 @@ public partial class BoardsViewModel : Observable, IDisposable
             "Open Account to check your server access, or continue locally on this device.",
         CloudRecoveryKind.AccessEnded => "Kanban Tasker could not confirm active cloud access. Open Account & plan to refresh billing, renew access, or move this device to local mode.",
         CloudRecoveryKind.EnvironmentAccessDenied => CloudEnvironmentAccessDeniedException.SafeMessage,
-        _ => "Open Account & plan to refresh cloud access, or continue locally on this device."
+        _ => $"Open {AccountLabel} to refresh cloud access, or continue locally on this device."
     };
 
     public string BoardEditorName
@@ -423,7 +424,7 @@ public partial class BoardsViewModel : Observable, IDisposable
                     else
                     {
                         StatusText = string.IsNullOrWhiteSpace(_workspaceSelectionService.StatusText)
-                            ? "Cloud workspace could not be selected. Sign in from Account & plan, then try again."
+                            ? $"Cloud workspace could not be selected. Sign in from {AccountLabel}, then try again."
                             : _workspaceSelectionService.StatusText;
                     }
 
@@ -747,10 +748,10 @@ public partial class BoardsViewModel : Observable, IDisposable
         return null;
     }
 
-    private static string CreateCloudUnavailableMessage(BackendAvailabilitySnapshot backend)
+    private string CreateCloudUnavailableMessage(BackendAvailabilitySnapshot backend)
     {
         return backend.State == BackendAvailabilityState.Misconfigured
-            ? "Kanban cloud is not configured correctly on this device. Check Account & plan, then try again."
+            ? $"Kanban cloud is not configured correctly on this device. Check {AccountLabel}, then try again."
             : "Kanban cloud is unavailable right now. Check your connection and try again.";
     }
 

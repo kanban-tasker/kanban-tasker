@@ -35,11 +35,16 @@ public sealed partial class AiConversationLibraryPagingTests
     }
 
     [Theory]
-    [InlineData(AiAvailabilityDto.Unsupported)]
-    [InlineData(AiAvailabilityDto.Unverified)]
-    [InlineData(AiAvailabilityDto.Unavailable)]
-    public async Task NoCreditsPurchasePromptTracksRegionWithoutChangingTheBalance(string reason)
+    [InlineData(AiAvailabilityDto.Unsupported, false)]
+    [InlineData(AiAvailabilityDto.Unverified, false)]
+    [InlineData(AiAvailabilityDto.Unavailable, false)]
+    [InlineData(AiAvailabilityDto.Unsupported, true)]
+    [InlineData(AiAvailabilityDto.Unverified, true)]
+    [InlineData(AiAvailabilityDto.Unavailable, true)]
+    public async Task NoCreditsPurchasePromptTracksRegionWithoutChangingTheBalance(string reason, bool independent)
     {
+        var backend = Stub<IBackendSessionService>();
+        ((AiAssistantCheckoutFeedbackTests.Proxy)(object)backend).ServerSignIn = independent;
         var region = new AiAvailabilityDto(true, null, "test");
         var billing = Stub<IClientBillingService>();
         var billingState = (AiAssistantCheckoutFeedbackTests.Proxy)(object)billing;
@@ -50,7 +55,7 @@ public sealed partial class AiConversationLibraryPagingTests
             AiCredits = new(true, 0, 0, 0, 0, 0, 0, 0, 0, null)
         });
         var model = Create(DispatchProxy.Create<IExchangeStore, ExchangeStore>(),
-            billingService: billing, api: RegionApiFixture.CreateDynamic(() => region));
+            backend: backend, billingService: billing, api: RegionApiFixture.CreateDynamic(() => region));
         Assert.True(model.ShowNoAiCreditsWarning);
         var balance = model.CreditsRemainingText;
         var notifications = new List<string?>();
@@ -60,6 +65,8 @@ public sealed partial class AiConversationLibraryPagingTests
         await model.RefreshRegionalAvailabilityAsync();
 
         Assert.False(model.ShowNoAiCreditsWarning);
+        Assert.Equal(reason != AiAvailabilityDto.Unavailable,
+            model.RegionalNotice.Contains("credits", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(nameof(model.ShowNoAiCreditsWarning), notifications);
         Assert.Equal(balance, model.CreditsRemainingText);
         region = new(true, null, "test");

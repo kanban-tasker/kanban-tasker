@@ -1139,6 +1139,7 @@ namespace KanbanTasker.Presentation.ViewModels
             OnPropertyChanged(nameof(ShowPlanComparison));
             OnPropertyChanged(nameof(ShowServerPlans));
             OnPropertyChanged(nameof(ShowCommerce));
+            OnPropertyChanged(nameof(AiCreditPackStatus));
             OnPropertyChanged(nameof(ShowWorkspaceStorage));
             OnPropertyChanged(nameof(ShowUsageStorage));
             OnPropertyChanged(nameof(ShowPendingPaymentNotice));

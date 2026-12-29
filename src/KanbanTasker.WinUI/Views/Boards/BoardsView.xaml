@@ -374,7 +374,7 @@
                                         TextWrapping="WrapWholeWords" />
                                     <TextBlock
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind ViewModel.CloudRecoveryText, Mode=OneWay, FallbackValue='Open Account &amp; plan to refresh cloud access, or continue locally on this device.'}"
+                                        Text="{x:Bind ViewModel.CloudRecoveryText, Mode=OneWay, FallbackValue='Refresh cloud access or continue locally on this device.'}"
                                         TextAlignment="Center"
                                         TextWrapping="WrapWholeWords" />
                                     <StackPanel

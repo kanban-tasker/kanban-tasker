@@ -412,6 +412,7 @@ public sealed partial class AiAssistantViewModel : Observable
                 OnPropertyChanged(nameof(ShowLocalAssistantCard));
                 OnPropertyChanged(nameof(ShowCloudOpenCard));
                 OnPropertyChanged(nameof(ShowCreditWallet));
+                OnPropertyChanged(nameof(RegionalNotice));
                 OnPropertyChanged(nameof(ShowQuotePanel));
                 OnPropertyChanged(nameof(ShowEstimateButton));
                 OnPropertyChanged(nameof(ShowAssistantUnavailableCard));
@@ -738,7 +739,7 @@ public sealed partial class AiAssistantViewModel : Observable
                 RemovePendingAssistantMessage();
                 Messages.Remove(outgoingMessage);
                 if (string.IsNullOrWhiteSpace(Prompt)) SetPromptWithoutQuoteInvalidation(content);
-                Status = ex.Message;
+                Status = RegionalMessage(ex.Code);
                 ShowInteractionNotice(Status);
             });
             await RefreshRegionalAvailabilityAsync();
@@ -2118,7 +2119,7 @@ public sealed partial class AiAssistantViewModel : Observable
         {
             if (AiRegionUnavailableException.IsRegionalRejection(apiException))
             {
-                return AiRegionUnavailableException.MessageFor(apiException.Code);
+                return RegionalMessage(apiException.Code);
             }
 
             if (_backendSessionService.UsesServerSignIn && apiException.StatusCode == System.Net.HttpStatusCode.PaymentRequired)
