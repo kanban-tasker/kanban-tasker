@@ -92,6 +92,7 @@ public sealed class BillingController(
         [FromQuery] string? meterCode,
         CancellationToken cancellationToken)
     {
+        if (!billingGateway.IsEnabled) return BadRequest("Usage summaries are unavailable on this server.");
         try
         {
             abuseEventLogger.Record(HttpContext, "billing_refresh_attempted", "usage", feature: "usage_summary");
@@ -146,6 +147,16 @@ public sealed class BillingController(
             abuseEventLogger.Record(HttpContext, "billing_refresh_attempted", refresh ? "forced" : "cached", feature: "overview");
             var userProfileId = await workspaceProvisioningService.GetOrProvisionUserProfileIdAsync(cancellationToken);
             var accountId = userProfileId.ToString();
+            if (!billingGateway.IsEnabled)
+            {
+                // The same endpoint conveys operator limits and Kora access. No
+                // synthetic usage balance or credit data for an unmetered host.
+                var access = await billingGateway.GetEntitlementsAsync(accountId, cancellationToken);
+                var openStatus = await billingGateway.GetStatusAsync(accountId, cancellationToken);
+                var storage = await attachmentStorageUsageService.GetUsageAsync(userProfileId, accountId, cancellationToken);
+                return Ok(new BillingOverviewResponse([], openStatus, access, null, storage, BillingEnabled: false));
+            }
+
             var usageMeterCode = usageOptions.Value.MeterCode;
 
             var plansTask = billingGateway.GetPlansAsync(cancellationToken);
@@ -407,6 +418,8 @@ public sealed class BillingController(
         AiChatRequest request,
         CancellationToken cancellationToken)
     {
+        if (!billingGateway.IsEnabled) return BadRequest("Usage estimates are unavailable on this server.");
+
         try
         {
             var userProfileId = await workspaceProvisioningService.GetOrProvisionUserProfileIdAsync(cancellationToken);

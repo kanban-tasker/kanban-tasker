@@ -25,6 +25,13 @@ public sealed class BillingUsageGate(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
+        if (!billingGateway.IsEnabled)
+        {
+            // Keep durable exchange identity and failure recovery, without
+            // inventing a billable token budget for operator-funded Kora.
+            return new(1, accountId, false, _options.AiChatPricingPolicyVersion,
+                new BillingUsageReserveRequest(_options.MeterCode, _options.AiChatFeatureKey, 0, idempotencyKey));
+        }
         var estimate = usageEstimator.Estimate(request);
         return new(1, accountId, billingGateway.IsEnabled, _options.AiChatPricingPolicyVersion,
             new BillingUsageReserveRequest(
@@ -78,7 +85,9 @@ public sealed class BillingUsageGate(
     }
 
     public AiUsageCharge CalculateCharge(BillingUsageReservation reservation, AiUsageMetadata? usage) =>
-        usageEstimator.CalculateActual(usage, reservation.EstimatedQuantity);
+        reservation.IsEnabled
+            ? usageEstimator.CalculateActual(usage, reservation.EstimatedQuantity)
+            : new AiUsageCharge(0, reservation.PricingPolicyVersion, false, null, null, null, null);
 
     public async Task<BillingUsageCommitResponse?> CommitAsync(
         BillingUsageReservation reservation,

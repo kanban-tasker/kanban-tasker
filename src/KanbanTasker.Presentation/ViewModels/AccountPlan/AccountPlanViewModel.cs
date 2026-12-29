@@ -137,7 +137,7 @@ namespace KanbanTasker.Presentation.ViewModels
         public IRelayCommand DismissPendingPaymentCommand { get; }
         public string? PendingPaymentMessage => _billingCheckoutReturnCoordinator.PendingCheckoutMessage;
         public bool HasPendingPayment => PendingPaymentMessage is not null;
-        public bool ShowPendingPaymentNotice => HasPendingPayment && !_billingCheckoutReturnCoordinator.IsPendingCheckoutBannerDismissed;
+        public bool ShowPendingPaymentNotice => CanUseCheckout && HasPendingPayment && !_billingCheckoutReturnCoordinator.IsPendingCheckoutBannerDismissed;
         public bool CanDismissPendingPayment => ShowPendingPaymentNotice && !_billingCheckoutReturnCoordinator.IsConfirmingCheckout;
         public bool CanCheckPendingPayment => _billingCheckoutReturnCoordinator.CanCheckPaymentStatus;
         public string CheckPendingPaymentLabel => _billingCheckoutReturnCoordinator.IsConfirmingCheckout
@@ -206,7 +206,7 @@ namespace KanbanTasker.Presentation.ViewModels
             _settings.Set(CloudLastBillingSnapshotSetting, string.Empty);
             _settings.Set(CloudLastBillingSnapshotAtSetting, string.Empty);
             _settings.Set(CloudLastAccountHintSetting, string.Empty);
-            var snapshot = UnverifiedCloudBilling("Sign in again to check your cloud plan.") with
+            var snapshot = UnverifiedCloudBilling(UsesHostedSignIn ? "Sign in again to check your cloud plan." : "Sign in again to check your workspace access.") with
             {
                 Title = "Sign in required",
                 State = reason == BackendSessionChangeReason.EnvironmentAccessDenied
@@ -486,10 +486,25 @@ namespace KanbanTasker.Presentation.ViewModels
             private set => SetProperty(ref _billingStoragePercent, value);
         }
 
+        public bool ShowWorkspaceStorage => ShowBillingStorageMeter && ShowCloudOpenBillingCard;
+        public bool ShowUsageStorage => ShowBillingStorageMeter && ShowCommerce;
+
+        public string AccessUnavailableHeader => UsesHostedSignIn ? "Billing unavailable" : "Access unavailable";
+        public string AccessUnavailableTitle => UsesHostedSignIn ? "Could not load billing" : "Could not verify access";
+        private string WorkspaceAccessRequiredMessage => UsesHostedSignIn
+            ? "Cloud workspace access is not active. Refresh billing or renew cloud access before switching this device to cloud."
+            : "Your account does not currently have workspace access. Contact your administrator or retry.";
+        private string RefreshTarget => UsesHostedSignIn ? "cloud billing" : "access";
+
         public bool ShowBillingStorageMeter
         {
             get => _showBillingStorageMeter;
-            private set => SetProperty(ref _showBillingStorageMeter, value);
+            private set
+            {
+                if (!SetProperty(ref _showBillingStorageMeter, value)) return;
+                OnPropertyChanged(nameof(ShowWorkspaceStorage));
+                OnPropertyChanged(nameof(ShowUsageStorage));
+            }
         }
 
         public string BillingCreditsRemaining
@@ -1028,11 +1043,11 @@ namespace KanbanTasker.Presentation.ViewModels
                 var hasCloudAccess = HasUsableCloudWorkspaceAccess();
                 if (hasCloudAccess && !HasVerifiedCloudCatalog)
                 {
-                    return "You are signed in, but your cloud workspaces could not be verified. This device is still using local data. Refresh cloud billing before choosing how to continue.";
+                    return $"You are signed in, but your cloud workspaces could not be verified. This device is still using local data. Refresh {RefreshTarget} before choosing how to continue.";
                 }
                 if (hasCloudAccess && HasCompletedCloudMigration && !HasExistingCloudWorkspaces)
                 {
-                    return "No active cloud workspaces were found for this account. Check your account or cloud workspaces on the web, then refresh cloud billing. Local data is unchanged.";
+                    return $"No active cloud workspaces were found for this account. Check your account or cloud workspaces on the web, then refresh {RefreshTarget}. Local data is unchanged.";
                 }
                 if (hasCloudAccess && HasKeptLocalWorkspace)
                 {
@@ -1124,6 +1139,9 @@ namespace KanbanTasker.Presentation.ViewModels
             OnPropertyChanged(nameof(ShowPlanComparison));
             OnPropertyChanged(nameof(ShowServerPlans));
             OnPropertyChanged(nameof(ShowCommerce));
+            OnPropertyChanged(nameof(ShowWorkspaceStorage));
+            OnPropertyChanged(nameof(ShowUsageStorage));
+            OnPropertyChanged(nameof(ShowPendingPaymentNotice));
             OnPropertyChanged(nameof(ShowHostedPlanAction));
             OnPropertyChanged(nameof(AccountTitle));
             OnPropertyChanged(nameof(DisplayedPlanComparisonPlans));
@@ -1366,13 +1384,13 @@ namespace KanbanTasker.Presentation.ViewModels
             {
                 WorkspaceDataModeStatus = "Signed in — using local data";
                 CloudMigrationActionTitle = "Cloud workspace check needed";
-                CloudMigrationStatus = "Your work is still stored only on this device. Refresh cloud billing to check your cloud workspaces before choosing how to continue.";
+                CloudMigrationStatus = $"Your work is still stored only on this device. Refresh {RefreshTarget} to check your cloud workspaces before choosing how to continue.";
             }
             else if (hasCloudAccess && hasCompletedCloudMigration && !HasExistingCloudWorkspaces)
             {
                 WorkspaceDataModeStatus = "No active cloud workspace";
                 CloudMigrationActionTitle = "This device is still local";
-                CloudMigrationStatus = "No active cloud workspaces were found for this account. Your local data is unchanged. Check the signed-in account or your cloud workspaces on the web, then refresh cloud billing here.";
+                CloudMigrationStatus = $"No active cloud workspaces were found for this account. Your local data is unchanged. Check the signed-in account or your cloud workspaces on the web, then refresh {RefreshTarget} here.";
             }
             else if (hasCloudAccess && keptLocal)
             {
@@ -1394,7 +1412,7 @@ namespace KanbanTasker.Presentation.ViewModels
                 CloudMigrationActionTitle = "Cloud sync is ready";
                 CloudMigrationStatus = "You are signed in, but your work is still stored only on this device. Choose Move local workspace to cloud below to upload it, or keep using local mode.";
             }
-            else if (HasCloudCheckoutStarted)
+            else if (CanUseCheckout && HasCloudCheckoutStarted)
             {
                 WorkspaceDataModeStatus = "Finish cloud setup";
                 CloudMigrationActionTitle = "Finish cloud setup";
@@ -1574,7 +1592,7 @@ namespace KanbanTasker.Presentation.ViewModels
             catch (Exception)
             {
                 catalog = WorkspaceCatalogLoadResult.Failure(WorkspaceCatalogState.Unavailable,
-                    "Cloud workspaces could not be checked. Your local data is unchanged. Refresh cloud billing to try again.");
+                    $"Cloud workspaces could not be checked. Your local data is unchanged. Refresh {RefreshTarget} to try again.");
             }
 
             if (!IsCloudAccountOperationCurrent(account) || generation != _cloudWorkspaceDiscoveryGeneration || _dataModeService.IsCloudMode)
@@ -1600,7 +1618,7 @@ namespace KanbanTasker.Presentation.ViewModels
             if (CurrentUser is null)
             {
                 var signedOut = _dataModeService.IsCloudMode
-                    ? UnverifiedCloudBilling("Sign in again to refresh your cloud plan and workspace access.") with { Title = "Sign in required" }
+                    ? UnverifiedCloudBilling(UsesHostedSignIn ? "Sign in again to refresh your cloud plan and workspace access." : "Sign in again to check your workspace access.") with { Title = "Sign in required" }
                     : ClientBillingSnapshot.LocalOpen();
                 ApplyBillingSnapshot(signedOut, persistLastKnown: false);
                 BillingActionMessage = _billingCheckoutReturnCoordinator.ConsumeStatusMessage()
@@ -1616,10 +1634,10 @@ namespace KanbanTasker.Presentation.ViewModels
             try
             {
                 IsBillingBusy = true;
-                BillingActionMessage = ShouldRefreshCloudBilling
+                BillingActionMessage = !UsesHostedSignIn ? "Refreshing access..." : ShouldRefreshCloudBilling
                     ? "Refreshing cloud billing..."
                     : "Refreshing billing...";
-                if (forceRefresh && ShouldRefreshCloudBilling)
+                if (UsesHostedSignIn && forceRefresh && ShouldRefreshCloudBilling)
                 {
                     await _billingService.SyncLifecycleAsync(account: billingAccount);
                 }
@@ -1631,6 +1649,13 @@ namespace KanbanTasker.Presentation.ViewModels
                 {
                     return;
                 }
+                if (!UsesHostedSignIn && forceRefresh && ShouldRefreshCloudBilling && snapshot.IndependentCheckoutConfigured)
+                {
+                    await _billingService.SyncLifecycleAsync(account: billingAccount);
+                    if (!IsCloudAccountOperationCurrent(account)) return;
+                    snapshot = await _billingService.RefreshCloudAsync(true, account: billingAccount);
+                    if (!IsCloudAccountOperationCurrent(account)) return;
+                }
                 if (snapshot.State == ClientBillingState.Unavailable
                     && ShouldRefreshCloudBilling
                     && TryApplyLastKnownCloudBillingSnapshot())
@@ -1641,7 +1666,7 @@ namespace KanbanTasker.Presentation.ViewModels
                 {
                     ApplyBillingSnapshot(snapshot);
                     BillingActionMessage = snapshot.State == ClientBillingState.Unavailable
-                        ? snapshot.Message
+                        ? BillingStatus
                         : _billingCheckoutReturnCoordinator.ConsumeStatusMessage() ?? string.Empty;
                 }
                 await RefreshCloudWorkspaceDiscoveryAsync(snapshot, account: account);
@@ -1656,7 +1681,7 @@ namespace KanbanTasker.Presentation.ViewModels
                 var failure = UnverifiedCloudBilling(FormatBillingError(ex));
                 if (TryApplyLastKnownCloudBillingSnapshot()) ApplyCloudRefreshFailureOverLastKnownBilling(failure);
                 else ApplyBillingSnapshot(failure, persistLastKnown: false);
-                BillingActionMessage = failure.Message;
+                BillingActionMessage = UsesHostedSignIn ? failure.Message : BillingStatus;
             }
             finally
             {
@@ -2460,7 +2485,7 @@ namespace KanbanTasker.Presentation.ViewModels
 
             if (CurrentUser == null || (!HasPendingCloudMigration && (_dataModeService.IsCloudMode || HasCompletedCloudMigration)))
             {
-                CloudActionMessage = "Sign in and refresh cloud billing to check the available workspace action. No local data was uploaded.";
+                CloudActionMessage = $"Sign in and refresh {RefreshTarget} to check the available workspace action. No local data was uploaded.";
                 return;
             }
 
@@ -2573,7 +2598,9 @@ namespace KanbanTasker.Presentation.ViewModels
 
                 if (!IsCloudAccountOperationCurrent(account)) return;
                 CloudActionMessage = uploadSucceeded
-                    ? "The cloud move completed, but billing could not refresh. Cloud mode remains active. Use Refresh billing when the service is available."
+                    ? UsesHostedSignIn
+                        ? "The cloud move completed, but billing could not refresh. Cloud mode remains active. Use Refresh billing when the service is available."
+                        : "The move completed. Cloud mode remains active. Refresh access when your server is available."
                     : uploadAttempted
                         ? "The cloud move could not be confirmed and may have uploaded some data. Local mode remains active. Check your cloud workspaces before trying another move."
                         : $"Cloud setup failed. Local workspace is still active. {FormatBillingError(ex)}";
@@ -2631,7 +2658,7 @@ namespace KanbanTasker.Presentation.ViewModels
             {
                 CloudActionMessage = _cloudWorkspaceCatalog is { IsAvailable: false } failedCatalog
                     ? $"{failedCatalog.Message} No local data was uploaded."
-                    : "Cloud access and workspaces could not be verified. No local data was uploaded. Refresh cloud billing to try again.";
+                    : $"Cloud access and workspaces could not be verified. No local data was uploaded. Refresh {RefreshTarget} to try again.";
                 return false;
             }
             if (HasNonReusableCloudWorkspaces)
@@ -2761,7 +2788,9 @@ namespace KanbanTasker.Presentation.ViewModels
                         // The local copy and handoff have committed. Billing is UI
                         // reconciliation, not another prerequisite for that save.
                         if (!IsCloudAccountOperationCurrent(account)) return false;
-                        BillingActionMessage = $"Local save completed. Cloud billing could not be refreshed: {FormatBillingError(ex)}";
+                        BillingActionMessage = UsesHostedSignIn
+                            ? $"Local save completed. Cloud billing could not be refreshed: {FormatBillingError(ex)}"
+                            : "Local save completed. Refresh access when your server is available.";
                     }
                     if (!IsCloudAccountOperationCurrent(account)) return false;
                 }
@@ -2817,8 +2846,8 @@ namespace KanbanTasker.Presentation.ViewModels
                 {
                     ApplyBillingSnapshot(snapshot);
                     CloudActionMessage = snapshot.State == ClientBillingState.Unavailable
-                        ? snapshot.Message
-                        : "Cloud workspace access is not active. Refresh billing or renew cloud access before switching this device to cloud.";
+                        ? BillingStatus
+                        : WorkspaceAccessRequiredMessage;
                     return;
                 }
 
@@ -2830,7 +2859,7 @@ namespace KanbanTasker.Presentation.ViewModels
                 if (!HasVerifiedCloudCatalog) return;
                 if (!HasExistingCloudWorkspaces)
                 {
-                    CloudActionMessage = "Your cloud workspaces could not be opened. This device is still using local data. Refresh cloud billing to check again.";
+                    CloudActionMessage = $"Your cloud workspaces could not be opened. This device is still using local data. Refresh {RefreshTarget} to check again.";
                     return;
                 }
 
@@ -2858,7 +2887,7 @@ namespace KanbanTasker.Presentation.ViewModels
                     CloudActionMessage = workspaceState switch
                     {
                         WorkspaceCatalogState.SignInRequired => "Sign in again before switching this device to the cloud workspace.",
-                        WorkspaceCatalogState.AccessRequired => "Cloud workspace access is not active. Refresh billing or renew cloud access before switching this device to cloud.",
+                        WorkspaceCatalogState.AccessRequired => WorkspaceAccessRequiredMessage,
                         WorkspaceCatalogState.EnvironmentAccessDenied => CloudEnvironmentAccessDeniedException.SafeMessage,
                         _ => "Cloud workspace data could not be loaded. This device is still using local data. Try again when the cloud service is available."
                     };
@@ -2908,7 +2937,11 @@ namespace KanbanTasker.Presentation.ViewModels
             BillingPresentationMode = ToPresentationMode(snapshot);
             _billingPlanCode = snapshot.Entitlements?.PlanCode ?? snapshot.Status?.PlanCode ?? string.Empty;
             BillingTitle = snapshot.Title;
-            BillingStatus = snapshot.Message;
+            BillingStatus = !UsesHostedSignIn && snapshot.State == ClientBillingState.Unavailable
+                && snapshot.Title != "Account deletion"
+                ? _isCloudSignInRequired ? "Sign in again to check your workspace access."
+                    : "Your server could not verify access. Check the connection and retry."
+                : snapshot.Message;
             var planName = string.IsNullOrWhiteSpace(_billingPlanCode)
                 ? (snapshot.IsCloudStatus ? "No active plan" : "Local workspace")
                 : _billingPlanCode;
@@ -3199,6 +3232,9 @@ namespace KanbanTasker.Presentation.ViewModels
 
         private bool TryApplyLastKnownCloudBillingSnapshot(string? actionMessage = null)
         {
+            // A self-hosted server can disable Billing between launches. Never use
+            // yesterday's display cache as evidence of the current server capabilities.
+            if (!UsesHostedSignIn) return false;
             var cached = _settings.Get<LastKnownCloudBillingDisplay?>(CloudLastBillingSnapshotSetting, null);
             if (cached is null || CurrentUser is null || cached.AccountId != CurrentUser.Id
                 || cached.BackendOrigin != BillingDisplayOrigin)
@@ -3229,7 +3265,7 @@ namespace KanbanTasker.Presentation.ViewModels
                 BillingCreditsRemaining = PrefixLastKnown(BillingCreditsRemaining);
             }
 
-            BillingActionMessage = failure.Message;
+            BillingActionMessage = UsesHostedSignIn ? failure.Message : BillingStatus;
             ShowCloudPlanComparison = false;
             CloudPlanComparisonPlans.Clear();
             RefreshWorkspaceDataModeStatus();
@@ -3929,7 +3965,7 @@ namespace KanbanTasker.Presentation.ViewModels
 
             if (ex is KanbanApiException { Code: "account_link_required" })
             {
-                return "An account already uses this verified email. Sign in with Microsoft or Apple, then link Google in Account & plan.";
+                return "An account already uses this verified email. Sign in with an existing method, then link Google in your account settings.";
             }
 
             if (ex is KanbanApiException { Code: "last_identity" })

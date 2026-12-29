@@ -513,4 +513,65 @@ public sealed class AiAssistantCheckoutFeedbackTests
             return new(rows, null, "fixture-v1", rows.Count);
         }
     }
+
+    [Fact]
+    public async Task UnmeteredServerSendsWithoutQuoteOrLocalKeyAndRendersReply()
+    {
+        var backend = Stub<IBackendSessionService>();
+        ((Proxy)(object)backend).ServerSignIn = true;
+        var billing = Stub<IClientBillingService>();
+        var proxy = (Proxy)(object)billing;
+        proxy.Cloud = true;
+        proxy.Refresh = Task.FromResult(ClientBillingSnapshot.LocalOpen() with
+        {
+            State = ClientBillingState.CloudOpen, IsCloudStatus = true, HasAiAssistant = true,
+            HasWorkspaceAccess = true, Usage = null, AiCredits = null
+        });
+        var conversations = DispatchProxy.Create<AiConversationLibraryPagingTests.IExchangeStore,
+            AiConversationLibraryPagingTests.ExchangeStore>();
+        var store = (AiConversationLibraryPagingTests.ExchangeStore)(object)conversations;
+        var workspace = DispatchProxy.Create<IWorkspaceSelectionService, RemoteAiConversationPagingTests.State>();
+        var model = new AiAssistantViewModel(RegionApiFixture.Create(), Stub<IAiAssistantService>(),
+            Stub<IAiToolExecutor>(), Stub<ILocalOpenAiCredentialService>(), new ConfigurationBuilder().Build(),
+            billing, Stub<IBillingCheckoutReturnCoordinator>(), Stub<INavigationService>(),
+            Stub<IAiWorkspaceContextProvider>(), workspace, Stub<ITaskActivityRefreshNotifier>(), conversations, backend);
+        await model.SelectConversationCommand.ExecuteAsync(model.Conversations[0]);
+        model.Prompt = "hello";
+        Assert.Equal(AiBillingPresentationMode.CloudOpen, model.PresentationMode);
+        Assert.True(model.SendCommand.CanExecute(null));
+        await ((IAsyncRelayCommand)model.SendCommand).ExecuteAsync(null);
+        Assert.False(proxy.QuoteStarted.Task.IsCompleted);
+        Assert.Equal(1, store.Sends);
+        Assert.False(model.HasExchangeRecovery);
+        Assert.Contains(model.Messages, m => m.Content == "Reply");
+        Assert.False(model.ShowCreditWallet || model.ShowRemoteBilling || model.ShowNoAiCreditsWarning);
+    }
+
+    [Theory]
+    [InlineData(ClientBillingState.CloudOpen, false, true)]
+    [InlineData(ClientBillingState.CloudOpen, true, false)]
+    [InlineData(ClientBillingState.Unavailable, false, true)]
+    [InlineData(ClientBillingState.LocalOpen, true, false)]
+    public void IndependentWalletRemainsHiddenUntilMetered(ClientBillingState state, bool ai, bool refreshAccess)
+    {
+        var backend = Stub<IBackendSessionService>();
+        ((Proxy)(object)backend).ServerSignIn = true;
+        var billing = Stub<IClientBillingService>();
+        var proxy = (Proxy)(object)billing;
+        proxy.Cloud = state != ClientBillingState.LocalOpen;
+        proxy.Refresh = Task.FromResult(ClientBillingSnapshot.LocalOpen() with
+        {
+            State = state, IsCloudStatus = proxy.Cloud, HasAiAssistant = ai
+        });
+        var model = new AiAssistantViewModel(RegionApiFixture.Create(), Stub<IAiAssistantService>(),
+            Stub<IAiToolExecutor>(), Stub<ILocalOpenAiCredentialService>(), new ConfigurationBuilder().Build(),
+            billing, Stub<IBillingCheckoutReturnCoordinator>(), Stub<INavigationService>(),
+            Stub<IAiWorkspaceContextProvider>(), Stub<IWorkspaceSelectionService>(),
+            Stub<ITaskActivityRefreshNotifier>(), Stub<IClientAiConversationStore>(), backend);
+        Assert.False(model.ShowRemoteBilling);
+        Assert.Equal(refreshAccess, model.ShowRefreshAccess);
+        Assert.False(model.ShowCreditWallet || model.ShowCreditPacks || model.ShowEstimateButton
+            || model.ShowQuotePanel || model.ShowNoAiCreditsWarning);
+        Assert.Equal("View account", model.AccountActionLabel);
+    }
 }

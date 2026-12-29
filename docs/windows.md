@@ -28,6 +28,10 @@ Choose Local mode. Create a board, a task and a step. Close the app completely a
 
 [ServiceConfiguration](../src/KanbanTasker.WinUI/Services/ServiceConfiguration.cs) loads [the packaged settings](../src/KanbanTasker.WinUI/Configuration/appsettings.json) followed by `KanbanTaskerCommunity/appsettings.Local.json` under the running app's local application data directory. Windows may redirect the packaged app's writes under its package's `LocalCache/Local`. Check where `kanban-tasker.db` was created. Put the optional override alongside it and restart the app. The client configuration builder reads JSON files, so API environment variables and User Secrets do not configure this app.
 
+The independent client scopes its saved session, workspace choices, migration state and pending checkout returns by the API origin and sign-in mode. Switching origins or moving from an older installation without a known OpenID Connect origin requires a fresh sign-in. Returning to a previously configured origin can restore its own session if still valid. The local SQLite database, attachments and backup folders stay in place. Keep different operators on different API origins.
+
+With Billing disabled the Account page retains access refresh, workspace management and storage information. Plans and credit controls stay hidden. A prior payment return is held for the same user and session until the server confirms checkout support again. A return link alone cannot change access. The API operator can [enable Kora](configuration.md#operator-funded-kora) without distributing a key to clients.
+
 The defaults already point to the loopback demo. For an independent HTTPS server using generic OpenID Connect, replace the sample hosts with your own origins. Use no trailing slash or path.
 
 ~~~json

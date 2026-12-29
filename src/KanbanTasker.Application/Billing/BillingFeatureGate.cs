@@ -38,7 +38,7 @@ public sealed class BillingFeatureGate(IBillingGateway billingGateway) : IBillin
         {
             throw new BillingFeatureDeniedException(
                 "ai_assistant",
-                "AI Assistant is not included in the current plan.",
+                billingGateway.IsEnabled ? "AI Assistant is not included in the current plan." : "Kora is disabled on this server.",
                 "limited");
         }
     }
@@ -84,7 +84,7 @@ public sealed class BillingFeatureGate(IBillingGateway billingGateway) : IBillin
 
         var entitlements = await GetEntitlementsOrUnavailableAsync(accountId, cancellationToken);
         RequireWorkspaceAccess(entitlements);
-        return new WorkspaceCreationPolicy(entitlements.GetNumber("max_workspaces"));
+        return new WorkspaceCreationPolicy(entitlements.GetNumber("max_workspaces")) { ServerLimit = !billingGateway.IsEnabled };
     }
 
     public async Task EnsureTaskCreationAllowedAsync(
@@ -202,7 +202,9 @@ public sealed class BillingFeatureGate(IBillingGateway billingGateway) : IBillin
         {
             throw new BillingFeatureDeniedException(
                 "max_workspaces",
-                $"This import would exceed your workspace limit. Your current plan allows up to {FormatLimit(maxWorkspaces.Value, "workspace")}.{ImportAdvice}",
+                billingGateway.IsEnabled
+                    ? $"This import would exceed your workspace limit. Your current plan allows up to {FormatLimit(maxWorkspaces.Value, "workspace")}.{ImportAdvice}"
+                    : $"This import would exceed the server limit of {FormatLimit(maxWorkspaces.Value, "workspace")} per account.",
                 "limited");
         }
 

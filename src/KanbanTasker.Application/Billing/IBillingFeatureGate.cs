@@ -63,6 +63,8 @@ public sealed record AttachmentStoragePolicy(bool AttachmentsEnabled, long? Stor
 
 public sealed record WorkspaceCreationPolicy(long? MaxWorkspaces)
 {
+    public bool ServerLimit { get; init; }
+
     public static WorkspaceCreationPolicy Unlimited { get; } = new((long?)null);
 
     public void EnsureCreationAllowed(int currentWorkspaceCount)
@@ -77,7 +79,9 @@ public sealed record WorkspaceCreationPolicy(long? MaxWorkspaces)
             : $"{MaxWorkspaces.Value:N0} workspaces";
         throw new BillingFeatureDeniedException(
             "max_workspaces",
-            $"You have reached your workspace limit. Your current plan allows up to {formattedLimit}.",
+            ServerLimit
+                ? $"This server allows up to {formattedLimit} per account. Contact your administrator for more space."
+                : $"You have reached your workspace limit. Your current plan allows up to {formattedLimit}.",
             "limited");
     }
 }

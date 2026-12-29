@@ -83,38 +83,18 @@ public sealed class NullBillingGateway(CommunityFeatures? features = null) : IBi
         string accountId,
         BillingUsageQuoteRequest request,
         CancellationToken cancellationToken = default)
-        => Task.FromResult(new BillingUsageQuoteResponse(
-            "kanban_tasker",
-            accountId,
-            request.MeterCode,
-            request.FeatureKey,
-            request.Quantity,
-            int.MaxValue,
-            true,
-            0));
+        => throw new InvalidOperationException("Usage metering is disabled.");
 
     public Task<BillingUsageReserveResponse> ReserveUsageAsync(
         string accountId,
         BillingUsageReserveRequest request,
         CancellationToken cancellationToken = default)
-        => Task.FromResult(new BillingUsageReserveResponse(
-            $"disabled:{request.IdempotencyKey}",
-            "kanban_tasker",
-            accountId,
-            request.MeterCode,
-            request.FeatureKey,
-            0,
-            DateTimeOffset.UtcNow.AddMinutes(5),
-            "reserved"));
+        => throw new InvalidOperationException("Usage metering is disabled.");
 
     public Task<BillingUsageCommitResponse> CommitUsageAsync(
         BillingUsageCommitRequest request,
         CancellationToken cancellationToken = default)
-        => Task.FromResult(new BillingUsageCommitResponse(
-            request.ReservationId.Replace("disabled:", "disabled_usage:", StringComparison.Ordinal),
-            request.ReservationId,
-            0,
-            int.MaxValue));
+        => throw new InvalidOperationException("Usage metering is disabled.");
 
     public Task ReleaseUsageAsync(
         BillingUsageReleaseRequest request,
@@ -131,10 +111,10 @@ public sealed class NullBillingGateway(CommunityFeatures? features = null) : IBi
             meterCode ?? "ai_credits",
             null,
             null,
-            int.MaxValue,
             0,
             0,
-            int.MaxValue));
+            0,
+            0));
 
     public Task<AppleTransactionVerifyResponse> VerifyAppleTransactionAsync(
         string accountId,

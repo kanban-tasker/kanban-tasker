@@ -82,7 +82,13 @@ public sealed class CommunityInstallationTests
         var gate = new BillingFeatureGate(gateway);
         await gate.EnsureWorkspaceAccessAllowedAsync("a");
         await gate.EnsureWorkspaceCreationAllowedAsync("a", 0);
-        await Assert.ThrowsAsync<BillingFeatureDeniedException>(() => gate.EnsureWorkspaceCreationAllowedAsync("a", 1));
+        var denied = await Assert.ThrowsAsync<BillingFeatureDeniedException>(() => gate.EnsureWorkspaceCreationAllowedAsync("a", 1));
+        Assert.Contains("server", denied.Message);
+        Assert.DoesNotContain("plan", denied.Message, StringComparison.OrdinalIgnoreCase);
+        var import = await Assert.ThrowsAsync<BillingFeatureDeniedException>(() =>
+            gate.EnsureWorkspaceImportAllowedAsync("a", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0));
+        Assert.Contains("server", import.Message);
+        Assert.DoesNotContain("plan", import.Message, StringComparison.OrdinalIgnoreCase);
         await Assert.ThrowsAsync<BillingFeatureDeniedException>(() => gate.EnsureAiAssistantAllowedAsync("a"));
         await Assert.ThrowsAsync<BillingFeatureDeniedException>(() =>
             gate.EnsureWorkspaceImportAllowedAsync("a", 1,0,0,0,0, 1,0,0,0,0,0));

@@ -194,7 +194,7 @@ public sealed partial class RemoteWorkspaceSelectionDataSource(KanbanApiClient a
         : CloudAccessMessages.HostedAccessEnded;
     private const string EnvironmentAccessDeniedMessage = CloudEnvironmentAccessDeniedException.SafeMessage;
     private const string CloudUnavailableMessage = "Kanban Tasker could not reach the cloud service. Check your connection and try again.";
-    private const string CloudThrottledMessage = "Billing is temporarily limiting requests. Please wait before refreshing again.";
+    private const string CloudThrottledMessage = "The server is temporarily limiting requests. Please wait before refreshing again.";
     private const string CloudTimeoutMessage = "Kanban Tasker cloud did not respond in time. Check your connection and try again.";
 
     public async Task<IReadOnlyList<WorkspaceDto>> GetWorkspacesAsync(CancellationToken cancellationToken = default) =>

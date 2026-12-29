@@ -164,7 +164,7 @@ public sealed class WorkspaceSelectionService : Observable, IWorkspaceSelectionS
             }
             else if (workspaces.Count == 0 && _dataModeService.IsCloudMode)
             {
-                CommitCatalog(owner, () => StatusText = "No cloud workspace exists yet. Move this device's local workspace to cloud from Account & plan.");
+                CommitCatalog(owner, () => StatusText = "No cloud workspace exists yet. Move this device's local workspace to cloud from your account settings.");
             }
 
             CommitCatalog(owner, () =>

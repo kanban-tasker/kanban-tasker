@@ -100,4 +100,13 @@
     <Compile Include="..\KanbanTasker.WinUI\Services\Ai\AiWorkspaceContextProvider.Remote.cs" Link="WinUi\AiWorkspaceContextProvider.Remote.cs" />
     <Compile Include="..\KanbanTasker.WinUI\Services\Ai\AiWorkspaceContextProvider.Options.cs" Link="WinUi\AiWorkspaceContextProvider.Options.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../KanbanTasker.WinUI/Services/Auth/AppleAuthReturnCoordinator.cs" Link="WinUi/%(Filename)%(Extension)" />
+    <Compile Include="../KanbanTasker.WinUI/Services/Billing/BillingReturnAttemptStore*.cs" Link="WinUi/%(Filename)%(Extension)" />
+    <Compile Include="../KanbanTasker.WinUI/Services/Billing/BillingCheckoutReturn*.cs" Link="WinUi/%(Filename)%(Extension)" />
+    <Compile Include="../KanbanTasker.WinUI/Services/ScopedSettingsService.cs" Link="WinUi/%(Filename)%(Extension)" />
+    <Compile Include="../KanbanTasker.WinUI/Configuration/IndependentSettingsScope.cs" Link="WinUi/%(Filename)%(Extension)" />
+    <Compile Include="../KanbanTasker.WinUI/Configuration/ClientEnvironmentOptions.cs" Link="WinUi/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

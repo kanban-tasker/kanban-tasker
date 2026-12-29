@@ -157,6 +157,10 @@
                         Content="Refresh credits"
                         Visibility="{Binding ShowRemoteBilling, Converter={StaticResource BoolToVisibility}}" />
                     <Button
+                        Command="{Binding RefreshBillingCommand}"
+                        Content="Refresh access"
+                        Visibility="{Binding ShowRefreshAccess, Converter={StaticResource BoolToVisibility}}" />
+                    <Button
                         Command="{Binding NewChatCommand}"
                         Content="New chat" />
                 </StackPanel>
@@ -921,6 +925,11 @@
                             Command="{Binding RefreshBillingCommand}"
                             Content="Refresh credits"
                             Visibility="{Binding ShowRemoteBilling, Converter={StaticResource BoolToVisibility}}" />
+                        <Button
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding RefreshBillingCommand}"
+                            Content="Refresh access"
+                            Visibility="{Binding ShowRefreshAccess, Converter={StaticResource BoolToVisibility}}" />
                         <Button
                             HorizontalAlignment="Stretch"
                             Command="{Binding NewChatCommand}"

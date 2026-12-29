@@ -257,6 +257,46 @@ public sealed class AiConversationExchangeDurabilityTests : IDisposable
         Assert.Equal(184, legacy.Conversation.Messages.Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OperatorFundedKoraSharesUnmeteredResultsAcrossBothMessageRoutes(bool incrementalFirst)
+    {
+        var fixture = await CreateFixtureAsync(operatorAi: true);
+        var request = new SendAiConversationMessageRequestDto { Content = "hello", ClientMessageId = "operator-1" };
+        if (incrementalFirst) await fixture.Service.SendIncrementalAsync(fixture.Session, fixture.ConversationId, request);
+        var full = await fixture.Service.SendMessageAsync(fixture.Session, fixture.ConversationId, request);
+        var incremental = await fixture.Service.SendIncrementalAsync(fixture.Session, fixture.ConversationId, request);
+        Assert.Equal(full.AssistantMessage.Id, incremental.AssistantMessage.Id);
+        Assert.Equal("assistant reply", full.AssistantMessage.Content);
+        Assert.Null(full.AssistantMessage.ChargedCredits);
+        await using var db = fixture.Factory.CreateDbContext();
+        var exchange = Assert.Single(await db.AiConversationExchanges.AsNoTracking().ToArrayAsync());
+        Assert.False(exchange.BillingEnabled);
+        Assert.Equal(0, exchange.EstimatedQuantity);
+        Assert.Equal(1, fixture.Assistant.CallCount);
+    }
+
+    [Fact]
+    public async Task DisabledKoraDeniesWorkBeforeProviderOrAccounting()
+    {
+        var fixture = await CreateFixtureAsync(operatorAi: false);
+        var request = new SendAiConversationMessageRequestDto { Content = "hello", ClientMessageId = "disabled-1" };
+        var error = await Assert.ThrowsAsync<BillingFeatureDeniedException>(() =>
+            fixture.Service.SendIncrementalAsync(fixture.Session, fixture.ConversationId, request));
+        Assert.DoesNotContain("plan", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, fixture.Assistant.CallCount);
+        await using var db = fixture.Factory.CreateDbContext();
+        Assert.Empty(await db.AiAccountingOperations.AsNoTracking().ToArrayAsync());
+    }
+
+    private sealed class NoMeter : IAiUsageEstimator
+    {
+        public AiUsageEstimate Estimate(AiChatRequest request) => throw new InvalidOperationException();
+        public AiUsageCharge CalculateActual(AiUsageMetadata? usage, int reservedQuantity) => throw new InvalidOperationException();
+        public int EstimateResponseTokens(AiChatResponse response) => throw new InvalidOperationException();
+    }
+
     [Fact]
     public async Task Completed_retry_replays_messages_without_provider_or_billing_duplication()
     {
@@ -337,7 +377,7 @@ public sealed class AiConversationExchangeDurabilityTests : IDisposable
         }
     }
 
-    private async Task<Fixture> CreateFixtureAsync(bool failFirstCommit = false, bool failProvider = false)
+    private async Task<Fixture> CreateFixtureAsync(bool failFirstCommit = false, bool failProvider = false, bool? operatorAi = null)
     {
         var options = new DbContextOptionsBuilder<KanbanDbContext>()
             .UseSqlite($"Data Source={_databasePath}")
@@ -362,14 +402,17 @@ public sealed class AiConversationExchangeDurabilityTests : IDisposable
 
         var assistant = new RecordingAssistantService(failProvider);
         var billing = new RecordingUsageGate(failFirstCommit);
+        var gateway = new NullBillingGateway(new(operatorAi ?? false, true, 1, 1000));
         var service = new AiConversationService(
             factory,
             new KanbanTasker.Api.Ai.AiAccountingPersistence(
                 new KanbanTasker.DataAccess.Repositories.Ef.EfAiAccountingRepository(factory)),
             assistant,
             new UnusedToolExecutor(),
-            new AllowAllFeatureGate(),
-            billing,
+            operatorAi is null ? new AllowAllFeatureGate() : new BillingFeatureGate(gateway),
+            operatorAi is null ? billing : new BillingUsageGate(gateway, new NoMeter(),
+                Microsoft.Extensions.Options.Options.Create(new BillingUsageOptions()),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<BillingUsageGate>.Instance),
             new KanbanTasker.Application.Ai.Region.AiRegionalPolicy(new SupportedAiRegion()));
         return new Fixture(service, assistant, billing, new WorkspaceSession(7, 42, "Scoped"), conversationId, factory);
     }

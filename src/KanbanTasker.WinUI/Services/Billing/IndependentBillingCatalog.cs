@@ -29,6 +29,14 @@ internal static class IndependentBillingCatalog
             && access.AccountId == status.AccountId;
     }
 
+    // Re-fetching the catalog constructs new DTOs and feature dictionaries. Match
+    // the displayed offer and exact currency/amount, not dictionary references.
+    internal static bool IsCurrentOffer(IReadOnlyList<BillingPlanOption> offers, BillingPlanOption selected) =>
+        selected.CheckoutAvailable && offers.Any(offer => offer.CheckoutAvailable
+            && offer == (selected with { Plan = offer.Plan })
+            && offer.Plan.UnitAmount == selected.Plan.UnitAmount
+            && offer.Plan.Currency == selected.Plan.Currency);
+
     internal static IReadOnlyList<BillingPlanOption> Plans(BillingOverviewDto overview)
     {
         var plans = new List<BillingPlanOption>();

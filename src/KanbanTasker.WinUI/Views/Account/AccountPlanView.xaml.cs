@@ -543,7 +543,7 @@ namespace KanbanTasker.WinUI.Views
                 });
                 content.Children.Add(new TextBlock
                 {
-                    Text = "You can also stay local and choose a cloud action later in Account & plan.",
+                    Text = $"You can also stay local and choose a cloud action later in {ViewModel.AccountTitle}.",
                     TextWrapping = TextWrapping.Wrap
                 });
                 if (migrationSummary is not null)

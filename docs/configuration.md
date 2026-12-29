@@ -36,7 +36,7 @@ These settings are read directly or affect the meaning of the [option defaults](
 | `Database__MigrationsAssembly` | Selected provider project | Override only when shipping a compatible migration assembly. |
 | `Database__EnsureCreated` | false | Disposable schema creation only. Keep false for migrations and upgrades. |
 | `Features__AttachmentsEnabled` | true | Requires persistent storage. False also disables independent feedback screenshots. |
-| `Features__AiEnabled` | false | Requires `OpenAI__ApiKey`. Configure geographic availability and model settings. |
+| `Features__AiEnabled` | false | Requires `OpenAI__ApiKey`. See [Operator-funded Kora](#operator-funded-kora). |
 | `Features__McpEnabled` | false | Independent permission to enable MCP. Also configure `Mcp__Enabled`, OAuth and its storage. |
 | `Limits__MaxWorkspaces` | 0 | Active owned workspaces. Zero is unlimited in the independent no-Billing policy. |
 | `Limits__MaxAttachmentSizeMB` | 100 | Integer 1–1000, decimal MB. Replaces `Attachments__MaxFileSizeBytes` for self-hosted profiles. |
@@ -44,6 +44,17 @@ These settings are read directly or affect the meaning of the [option defaults](
 | `Limits__InstallationAttachmentBytes` | Storage quota × 1,000,000,000 | Positive installation-wide byte limit shared by all accounts. Replaces `Attachments__InstallationQuotaBytes`. |
 
 For replicas, read [runtime and migrations](hosting.md#runtime-and-migrations) before changing any `Runtime`, `DataProtection` or `SharedState` field. Billing-disabled servers still enforce membership, storage limits and configured feature switches.
+
+## Operator-funded Kora
+
+The `SelfHosted` profile can use Kora without connecting to Billing. Model usage is charged to the operator's provider account. Limit the accounts allowed to sign in, review [request limits](options.md#request-limits) and set spending controls with the provider. Never put a provider key in a client build, browser settings, a checked-in file or the example Compose environment.
+
+1. Use `Installation__Profile=SelfHosted` and `Billing__Enabled=false`. Set `Features__AiEnabled=true` and provide `OpenAI__ApiKey` to the **API process** through your deployment's secret store. Startup rejects an enabled feature with a missing key. Set `OpenAI__Model` to a Responses API model available to that operator and choose `OpenAI__MaxOutputTokens`. The settings for running Kora locally inside the Windows app are separate.
+2. Mount a licensed, current GeoLite2-Country or GeoIP2-Country MMDB file at `AiRegion__DatabasePath` inside the API host. Keep it updated. The reader accepts files up to 64 MiB and uses the build time in the file. `AiRegion__MaximumDatabaseAgeDays` accepts 1 through 7. The optional [Azure Blob sync](../src/KanbanTasker.Api/Ai/Region/CountryDatabaseSyncService.cs) needs a writable destination, an authorized identity and a private HTTPS blob URL without a query string. Leave `AiRegion__StorageBlobUri` unset when maintaining the file yourself.
+3. Verify that the API sees the real public client address and ignores forged forwarding headers. Behind a reverse proxy, configure only your [trusted proxy networks](options.md#reverseproxy) and the correct hop limit. Set `AiRegion__IngressVerified=true` after verifying the ingress. The [availability endpoint](../src/KanbanTasker.Api/Controllers/Ai/AiAvailabilityController.cs) reports region eligibility. Unverified ingress, a private or loopback address, an unsupported country, and missing or stale data can block new requests.
+4. Restart the API. With an authorized user, check `GET /api/v1/billing/overview` for `billingEnabled=false`, `status.subscriptionStatus=disabled` and the `workspace_access` and `ai_assistant` flags. `GET /api/v1/ai/availability` checks regional availability separately. Test a short prompt from a permitted location. A successful exchange should appear in history without a credit charge. A repeated message ID should reuse the same response.
+
+Unmetered clients skip usage estimates and credit balances. The API keeps normal workspace authorization, feature and geographic checks, rate limits, and durable retry records. Requests for a credit quote or usage summary return HTTP 400. On `SelfHostedWithBilling` the operator must also configure Billing and grant AI access to the plan. `Managed` keeps its existing Billing policy.
 
 ## Authentication
 

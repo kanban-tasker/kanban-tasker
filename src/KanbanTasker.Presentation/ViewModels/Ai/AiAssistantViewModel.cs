@@ -329,6 +329,7 @@ public sealed partial class AiAssistantViewModel : Observable
             if (!SetProperty(ref _isCheckingCloudAccess, value)) return;
             OnPropertyChanged(nameof(AssistantStatusText));
             OnPropertyChanged(nameof(ShowAssistantUnavailableCard));
+            OnPropertyChanged(nameof(ShowRefreshAccess));
             OnPropertyChanged(nameof(ShowCloudHistoryPrivacyAction));
             DeleteCloudHistoryCommand.NotifyCanExecuteChanged();
         }
@@ -394,7 +395,11 @@ public sealed partial class AiAssistantViewModel : Observable
     public bool ShowRemoteBilling
     {
         get => _showRemoteBilling;
-        private set => SetProperty(ref _showRemoteBilling, value);
+        private set
+        {
+            if (SetProperty(ref _showRemoteBilling, value))
+                OnPropertyChanged(nameof(ShowRefreshAccess));
+        }
     }
 
     public AiBillingPresentationMode PresentationMode
@@ -410,6 +415,7 @@ public sealed partial class AiAssistantViewModel : Observable
                 OnPropertyChanged(nameof(ShowQuotePanel));
                 OnPropertyChanged(nameof(ShowEstimateButton));
                 OnPropertyChanged(nameof(ShowAssistantUnavailableCard));
+                OnPropertyChanged(nameof(ShowRefreshAccess));
                 OnPropertyChanged(nameof(ShowCloudHistoryPrivacyAction));
                 OnPropertyChanged(nameof(LocalAssistantStatusText));
                 OnPropertyChanged(nameof(HasLocalAiKey));
@@ -432,6 +438,9 @@ public sealed partial class AiAssistantViewModel : Observable
     public bool ShowQuotePanel => PresentationMode == AiBillingPresentationMode.Metered;
 
     public bool ShowEstimateButton => PresentationMode == AiBillingPresentationMode.Metered;
+
+    public bool ShowRefreshAccess => _backendSessionService.UsesServerSignIn && IsCloudMode()
+        && !ShowRemoteBilling && ShowAssistantUnavailableCard;
 
     public bool ShowAssistantUnavailableCard => !IsCheckingCloudAccess
         && PresentationMode is AiBillingPresentationMode.Locked or AiBillingPresentationMode.Unavailable;
@@ -682,14 +691,10 @@ public sealed partial class AiAssistantViewModel : Observable
                 .ToList();
             var signature = BuildSignature(requestMessages);
 
-            if (IsCloudMode())
+            if (IsCloudMode() && PresentationMode == AiBillingPresentationMode.Metered)
             {
-                if (PresentationMode == AiBillingPresentationMode.Metered)
-                {
-                    var quote = await EnsureQuoteForSendAsync(requestMessages, signature, cancellationToken, owner);
-                    CommitRequest(owner, () => PendingReservedCredits = quote?.EstimatedQuantity ?? 0);
-                }
-
+                var quote = await EnsureQuoteForSendAsync(requestMessages, signature, cancellationToken, owner);
+                CommitRequest(owner, () => PendingReservedCredits = quote?.EstimatedQuantity ?? 0);
             }
 
             AssistantActivityText = "Thinking through the board...";
@@ -891,7 +896,10 @@ public sealed partial class AiAssistantViewModel : Observable
             var snapshot = await _billingService.RefreshCloudAsync(background || CurrentCreditTransition is not null,
                 account: new(accountId, generation));
             if (!IsCurrent()) return;
-            ShowRemoteBilling = snapshot.State is not ClientBillingState.LocalOpen and not ClientBillingState.CloudOpen;
+            ShowRemoteBilling = _backendSessionService.UsesServerSignIn
+                ? snapshot.State is ClientBillingState.Active or ClientBillingState.PastDue or ClientBillingState.Required
+                : snapshot.State is not ClientBillingState.LocalOpen and not ClientBillingState.CloudOpen;
+            if (!ShowRemoteBilling) _pendingCheckoutReturnStatus = null;
             PresentationMode = ToPresentationMode(snapshot);
             _usage = snapshot.Usage;
             _aiCredits = snapshot.AiCredits;
@@ -916,7 +924,18 @@ public sealed partial class AiAssistantViewModel : Observable
         {
             if (IsCurrent())
             {
-                Status = FormatFriendlyError(ex);
+                if (_backendSessionService.UsesServerSignIn)
+                {
+                    ShowRemoteBilling = false;
+                    PresentationMode = AiBillingPresentationMode.Unavailable;
+                    ShowCreditPacks = false;
+                    _usage = null;
+                    _aiCredits = null;
+                    _pendingCheckoutReturnStatus = null;
+                    RefreshCreditDisplay();
+                    Status = "Could not verify Kora access. Check your connection and retry.";
+                }
+                else Status = FormatFriendlyError(ex);
                 ShowInteractionNotice(Status);
                 _billingNoticeRevision = _interactionNoticeRevision;
             }
@@ -2026,6 +2045,9 @@ public sealed partial class AiAssistantViewModel : Observable
     {
         if (snapshot.State == ClientBillingState.CloudOpen)
             return snapshot.HasAiAssistant ? "Kora is available on your server." : "Kora is disabled on your server.";
+
+        if (_backendSessionService.UsesServerSignIn && snapshot.State == ClientBillingState.Unavailable)
+            return "Could not verify Kora access. Check your connection and retry.";
 
         if (presentationMode == AiBillingPresentationMode.Locked && !snapshot.HasAiAssistant)
         {

@@ -766,7 +766,7 @@ app.MapMethods("/", mcpBrowserUi.IsAdmitted ? [HttpMethods.Get, HttpMethods.Head
     apiVersion = "v1"
 })).AllowAnonymous();
 mcpBrowserUi.Map(app);
-app.MapGet("/billing/checkout/return", RenderBillingCheckoutReturn).AllowAnonymous();
+if (requiresBilling) app.MapGet("/billing/checkout/return", RenderBillingCheckoutReturn).AllowAnonymous();
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
     ResponseWriter = async (context, report) =>
@@ -915,7 +915,7 @@ static IResult RenderBillingCheckoutReturn(
     }
     else
     {
-        title = "Checkout complete";
+        title = "Confirming checkout";
     }
     var message = isCancel
         ? "Returning you to Kanban Tasker."

@@ -42,7 +42,7 @@ public sealed class ClientEnvironmentOptions
         var section = configuration.GetSection(SectionName);
         var options = new ClientEnvironmentOptions
         {
-            ProviderScope = GetProviderScope(configuration),
+            ProviderScope = IndependentSettingsScope.GetProviderScope(configuration),
             Name = section["Name"] ?? hostEnvironmentName,
             SettingsNamespace = section["SettingsNamespace"] ?? string.Empty,
             ProtocolScheme = section["ProtocolScheme"] ?? "kanban-community",
@@ -55,25 +55,6 @@ public sealed class ClientEnvironmentOptions
         options.Validate(configuration, hostEnvironmentName, localAcceptancePackage);
         Directory.CreateDirectory(options.ExpandedDataRoot);
         return options;
-    }
-
-    // Preserve existing local and OIDC settings. Never restore a remembered
-    // provider account or migration choice from a different API origin.
-    private static string GetProviderScope(IConfiguration config)
-    {
-        var mode = config["Authentication:Mode"] ?? "Oidc";
-        var microsoft = config.GetValue<bool>("Authentication:Microsoft:Enabled");
-        var google = config.GetValue<bool>("Authentication:Google:Enabled");
-        var apple = config.GetValue<bool>("Authentication:AppleSignIn:Enabled");
-        if (mode.Equals("Oidc", StringComparison.OrdinalIgnoreCase) && !microsoft && !google && !apple)
-            return string.Empty;
-        if (!mode.Equals("Providers", StringComparison.OrdinalIgnoreCase) || !(microsoft || google || apple))
-            throw new InvalidOperationException("Select Oidc or enable one or more Providers.");
-        if (microsoft && (!Guid.TryParse(config["Graph:ClientId"], out var clientId) || clientId == Guid.Empty ||
-            !(config["Backend:Scopes:0"]?.EndsWith("/access_as_user", StringComparison.Ordinal) ?? false)))
-            throw new InvalidOperationException("Microsoft sign-in needs a desktop client ID and a delegated API scope.");
-        var server = System.Text.Encoding.UTF8.GetBytes(config["Backend:BaseUrl"] ?? "");
-        return "Providers:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(server)) + "::";
     }
 
     private void Validate(IConfiguration configuration, string hostEnvironmentName, bool localAcceptancePackage)

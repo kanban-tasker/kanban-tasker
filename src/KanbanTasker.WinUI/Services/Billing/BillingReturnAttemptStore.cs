@@ -20,6 +20,26 @@ public sealed partial class BillingReturnAttemptStore(IBackendSessionService ses
     internal const string PortalSettingKey = "CloudWorkspace.PendingBillingPortalReturn";
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly object _sync = new();
+    // Do not persist capability. A formerly billed server may now run unmetered.
+    private ClientBillingAccountContext? _checkoutOwner;
+    internal event EventHandler? CapabilityChanged;
+
+    internal bool CanPresent(BillingReturnAttempt? attempt) =>
+        !session.UsesServerSignIn || (attempt is not null &&
+            System.Threading.Volatile.Read(ref _checkoutOwner) is { } owner &&
+            owner.AccountId == attempt.AccountId && owner.AuthenticationGeneration == attempt.Generation);
+
+    internal void RecordCapability(ClientBillingAccountContext owner, bool configured)
+    {
+        if (!session.UsesServerSignIn || owner.AccountId is not int accountId) return;
+        var changed = false;
+        session.CommitAccountState(accountId, owner.AuthenticationGeneration, () =>
+        {
+            var next = configured ? owner : null;
+            changed = System.Threading.Interlocked.Exchange(ref _checkoutOwner, next) != next;
+        });
+        if (changed) CapabilityChanged?.Invoke(this, EventArgs.Empty);
+    }
     private readonly Dictionary<string, BillingReturnAttempt> _attempts = new(StringComparer.Ordinal);
     private BillingReturnAttempt? _latestPortal;
     public BillingReturnAttempt? LatestPortal { get { lock (_sync) return _latestPortal; } }

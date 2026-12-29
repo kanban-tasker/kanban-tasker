@@ -1385,6 +1385,21 @@ public sealed class AccountPlanViewModelCloudWorkspaceTests
     }
 
     [Fact]
+    public void RevalidatingCheckoutRejectsPriceOrAvailabilityChangesButAcceptsFreshDtoInstances()
+    {
+        var overview = IndependentOverview();
+        var status = overview.Status with { AccessSource = "free", PlanCode = null, SubscriptionStatus = "none" };
+        var offers = IndependentBillingCatalog.Plans(overview with { Status = status });
+        var selected = offers.First(p => p.CheckoutAvailable);
+        var copy = selected with { Plan = selected.Plan with { Features = new Dictionary<string, object?>() } };
+        Assert.True(IndependentBillingCatalog.IsCurrentOffer(offers, copy));
+        Assert.False(IndependentBillingCatalog.IsCurrentOffer([], copy));
+        Assert.False(IndependentBillingCatalog.IsCurrentOffer([copy with { CheckoutAvailable = false }], selected));
+        Assert.False(IndependentBillingCatalog.IsCurrentOffer([copy with { Plan = copy.Plan with { UnitAmount = 123456 } }], selected));
+        Assert.False(IndependentBillingCatalog.IsCurrentOffer([copy with { BillingInterval = "week" }], selected));
+    }
+
+    [Fact]
     public void ConflictingPaidOrUnverifiedDataCannotOpenCheckout()
     {
         var overview = IndependentOverview();
@@ -2332,5 +2347,112 @@ public sealed class AccountPlanViewModelCloudWorkspaceTests
 
         public string GetSelectedWorkspaceSettingKey() =>
             IsCloudMode ? "WorkspaceSelection.CloudSelectedWorkspaceId" : "WorkspaceSelection.LocalSelectedWorkspaceId";
+    }
+
+    private static IBackendSessionService IndependentSession() =>
+        Proxy<IBackendSessionService>((method, _) => method.Name switch
+        {
+            "get_UsesServerSignIn" => true,
+            nameof(IBackendSessionService.GetCurrentUserAsync) => Task.FromResult<AuthUserDto?>(new AuthUserDto { Id = 7 }),
+            nameof(IBackendSessionService.GetRememberedUser) => new AuthUserDto { Id = 7 },
+            _ => DefaultValue(method.ReturnType)
+        });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnmeteredServerKeepsAccountStorageUnderWorkspace(bool cloud)
+    {
+        var mode = new FakeWorkspaceDataModeService();
+        if (cloud) await mode.SetModeAsync(WorkspaceDataMode.Cloud);
+        var snapshot = ActiveCloudSnapshot() with
+        {
+            State = ClientBillingState.CloudOpen,
+            Title = "Self-hosted workspace",
+            Message = "Workspace access is managed by your server.",
+            HasAiAssistant = false,
+            Status = new("example", "7", null, "disabled", null, false, null, "disabled"),
+            Entitlements = new("example", "7", null, "disabled", new Dictionary<string, object?>
+            {
+                ["workspace_access"] = true,
+                ["attachments.enabled"] = true
+            }),
+            StorageUsage = new(10, 0, 100, 90, true, 10)
+        };
+        var lifecycle = 0;
+        var refreshes = 0;
+        var billing = Proxy<IClientBillingService>((method, _) =>
+        {
+            if (method.Name == nameof(IClientBillingService.SyncLifecycleAsync)) lifecycle++;
+            if (method.Name is nameof(IClientBillingService.RefreshCloudAsync) or nameof(IClientBillingService.RefreshAsync))
+            {
+                refreshes++;
+                return Task.FromResult(snapshot);
+            }
+            return DefaultValue(method.ReturnType);
+        });
+        var model = CreateViewModel(new FakeSettingsService(), mode, billing, Reconciliation(), backend: IndependentSession());
+        await model.InitializeAsync(false);
+        var initial = refreshes;
+        await ((IAsyncRelayCommand)model.RefreshBillingStatusCommand).ExecuteAsync(null);
+
+        Assert.True(refreshes > initial);
+        Assert.Equal(0, lifecycle);
+        Assert.Equal("Account", model.AccountTitle);
+        Assert.False(model.ShowCommerce || model.ShowActiveBillingCard || model.ShowUsagePlaceholder
+            || model.ShowPlanPlaceholder || model.ShowCreditPacks || model.ShowBillingManagement
+            || model.ShowCloudPlanComparison || model.ShowPendingPaymentNotice);
+        Assert.True(model.ShowWorkspaceStorage && model.ShowAccountDeletionCard);
+        Assert.False(model.ShowUsageStorage);
+        Assert.Equal("10 B of 100 B used", model.BillingStorageSummary);
+        Assert.True(model.ShowWorkspaceDataModeCard);
+    }
+
+    [Fact]
+    public async Task IndependentRefreshFailureKeepsNeutralRetry()
+    {
+        var snapshot = ActiveCloudSnapshot() with
+        {
+            State = ClientBillingState.Unavailable, HasWorkspaceAccess = false, HasAiAssistant = false,
+            Title = "Cloud backend unavailable", Message = "Billing unavailable"
+        };
+        var model = CreateViewModel(new FakeSettingsService(), new FakeWorkspaceDataModeService(),
+            Billing(snapshot), Reconciliation(), backend: IndependentSession());
+        await model.InitializeAsync(false);
+        Assert.False(model.ShowCommerce);
+        Assert.True(model.ShowUnavailableBillingCard);
+        Assert.Equal("Access unavailable", model.AccessUnavailableHeader);
+        Assert.DoesNotContain("billing", model.BillingStatus, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("billing", model.BillingActionMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task IndependentRefreshFailureDoesNotRestoreCachedCommerce()
+    {
+        var settings = new FakeSettingsService();
+        var prior = ActiveCloudSnapshot() with { IndependentPlanName = "Old server plan" };
+        var mode = new FakeWorkspaceDataModeService();
+        await mode.SetModeAsync(WorkspaceDataMode.Cloud);
+        AccountPlanViewModel Create(ClientBillingSnapshot snapshot) =>
+            CreateViewModel(settings, mode, Billing(snapshot), Reconciliation(),
+                backend: IndependentSession(), configuredBackendUrl: "https://one.invalid");
+
+        var first = Create(prior);
+        await first.InitializeAsync(false);
+        Assert.True(first.ShowCommerce);
+        var model = Create(prior with
+        {
+            State = ClientBillingState.Unavailable, HasWorkspaceAccess = false, HasAiAssistant = false,
+            Title = "Cloud backend unavailable", Message = "Backend unavailable"
+        });
+        await model.InitializeAsync(false);
+        Assert.False(model.ShowCommerce || model.ShowActiveBillingCard || model.ShowBillingManagement || model.ShowCreditPacks);
+        Assert.True(model.ShowUnavailableBillingCard);
+        Assert.Equal("Access unavailable", model.AccessUnavailableHeader);
+        Assert.DoesNotContain("billing", model.BillingStatus, StringComparison.OrdinalIgnoreCase);
+
+        var current = Create(prior with { State = ClientBillingState.CloudOpen });
+        await current.InitializeAsync(false);
+        Assert.False(current.ShowCommerce || current.ShowActiveBillingCard);
     }
 }

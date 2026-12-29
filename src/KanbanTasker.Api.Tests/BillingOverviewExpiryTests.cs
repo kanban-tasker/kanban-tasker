@@ -262,11 +262,37 @@ public sealed class BillingOverviewExpiryTests
     private static Task<BillingStatus> Free() =>
         Task.FromResult(new BillingStatus("example", "1", "free", "expired", null, false, null));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnmeteredOverviewIncludesOperatorCapabilitiesWithoutSyntheticCredits(bool enabled)
+    {
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var gateway = new NullBillingGateway(new(enabled, false, 2, 1000));
+        var controller = Controller(services, () => throw new InvalidOperationException(),
+            snapshot: () => throw new InvalidOperationException("Unmetered access must not read a credit snapshot."),
+            unmetered: gateway);
+
+        var result = await controller.GetOverview(true, default);
+        var response = Assert.IsType<BillingController.BillingOverviewResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.False(response.BillingEnabled);
+        Assert.Equal("disabled", response.Status.SubscriptionStatus);
+        Assert.True(response.Entitlements.GetBoolean("workspace_access"));
+        Assert.Equal(enabled, response.Entitlements.GetBoolean("ai_assistant"));
+        Assert.Equal(2, response.Entitlements.GetNumber("max_workspaces"));
+        Assert.Empty(response.Plans);
+        Assert.Null(response.UsageSummary);
+        Assert.Null(response.AiCredits);
+        Assert.NotNull(response.StorageUsage);
+        Assert.IsType<BadRequestObjectResult>((await controller.GetUsageSummary(null, default)).Result);
+        Assert.IsType<BadRequestObjectResult>((await controller.QuoteAiChatUsage(new([new("user", "hello")]), default)).Result);
+    }
+
     private static BillingController Controller(IServiceProvider services, Func<Task<BillingStatus>> read,
         Action? profile = null, Exception? storageError = null, Func<Task<BillingAiCreditSnapshot>>? snapshot = null,
-        Action<string, object?[]?>? observe = null)
+        Action<string, object?[]?>? observe = null, NullBillingGateway? unmetered = null)
     {
-        var gateway = Stub<IBillingGateway>(method => method switch
+        var gateway = unmetered ?? Stub<IBillingGateway>(method => method switch
         {
             nameof(IBillingGateway.GetStatusAsync) => read(),
             nameof(IBillingGateway.GetPlansAsync) => Task.FromResult<IReadOnlyList<BillingPlan>>([]),

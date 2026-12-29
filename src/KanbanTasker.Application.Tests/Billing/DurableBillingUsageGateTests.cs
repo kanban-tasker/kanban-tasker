@@ -77,13 +77,17 @@ public sealed class DurableBillingUsageGateTests
     public async Task LocalDisabledPreparation_RemainsStableAndNeverCallsBilling()
     {
         var gateway = new RecordingGateway { IsEnabled = false };
-        var gate = Create(gateway, new Estimator(), new());
+        var estimator = new Estimator();
+        var gate = Create(gateway, estimator, new());
         var prepared = gate.PrepareReservation("17", new AiChatRequest([new("user", "hello")]), "stable-id");
         var first = await gate.ReservePreparedAsync(prepared);
         gateway.IsEnabled = true;
         var replay = await gate.ReservePreparedAsync(prepared);
         Assert.Equal(first, replay);
         Assert.False(replay.IsEnabled);
+        Assert.Equal(0, estimator.EstimateCalls);
+        Assert.Equal(0, prepared.Request.Quantity);
+        Assert.Equal(0, gate.CalculateCharge(replay, new(19, 1, 20, "test")).Credits);
         Assert.Equal(0, replay.EstimatedQuantity);
         Assert.Null(await gate.CommitPreparedAsync(gate.PrepareCommit(replay,
             new("reply", [], []), new(0, "local", false, null, null, null, null))));

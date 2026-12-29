@@ -21,6 +21,7 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
     private readonly Configuration.ClientEnvironmentOptions clientEnvironment;
     private readonly BillingReturnAttemptStore _returnAttempts;
     private readonly SessionFence _sessionFence;
+    private readonly bool _independent;
     private readonly ConcurrentDictionary<Guid, (AccountContext Account, CancellationToken Token)> _confirmations = new();
     private readonly ConcurrentDictionary<(AccountContext Account, string? AttemptId), byte> _handledCheckouts = new();
     private readonly SemaphoreSlim _checkoutLock = new(1, 1);
@@ -42,6 +43,7 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
         TimeProvider? clock = null)
     {
         this.billingService = billingService;
+        _independent = backendSessionService.UsesServerSignIn;
         this.navigationService = navigationService;
         this.logger = logger;
         this.clientEnvironment = clientEnvironment;
@@ -49,13 +51,14 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
         _clock = clock ?? TimeProvider.System;
         _sessionFence = new(backendSessionService);
         _sessionFence.Changed += (_, _) => NotifyConfirmationProgressChanged();
+        _returnAttempts.CapabilityChanged += (_, _) => NotifyConfirmationProgressChanged();
         RestorePendingCheckouts();
     }
 
     // Presentation only: never starts a request, navigates, or grants access.
     public bool IsConfirmingCheckout => _confirmations.Values.Any(work => IsCurrent(work.Account, work.Token));
     private PendingCheckout[] CurrentPendingCheckouts => _pendingCheckouts.Values
-        .Where(pending => IsCurrent(pending.Account, default)).OrderBy(pending => pending.Sequence).ToArray();
+        .Where(pending => IsCurrent(pending.Account, default) && _returnAttempts.CanPresent(pending.Account.Attempt)).OrderBy(pending => pending.Sequence).ToArray();
     private PendingCheckout? CurrentPending => CurrentPendingCheckouts.FirstOrDefault();
     public string? PendingCheckoutMessage => CurrentPendingCheckouts is { Length: > 0 } pending
         ? pending[0].Message + (pending.Length > 1
@@ -127,7 +130,7 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
 
     private void PublishStatus(AccountContext account, string message, BillingCheckoutReturnTarget target, CancellationToken token, bool refreshAccount = true)
     {
-        if (!IsCurrent(account, token)) return;
+        if (!IsCurrent(account, token) || !_returnAttempts.CanPresent(account.Attempt)) return;
         Volatile.Write(ref _status, new ReturnStatus(account, message));
         if (IsCurrent(account, token)) NavigateAfterReturn(target, refreshAccount);
     }
@@ -154,6 +157,29 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
         _portalRefreshPending = true;
     }
 
+    private async Task<bool> VerifyReturnCapabilityAsync(AccountContext account, CancellationToken token)
+    {
+        if (!_independent) return IsCurrent(account, token);
+        if (account.Attempt is null || !IsCurrent(account, token)) return false;
+        var owner = new ClientBillingAccountContext(account.Id, account.Attempt.Generation);
+        try
+        {
+            var snapshot = await billingService.RefreshCloudAsync(true, token, owner);
+            if (!IsCurrent(account, token)) return false;
+            _returnAttempts.RecordCapability(owner, snapshot.IndependentCheckoutConfigured);
+            return _returnAttempts.CanPresent(account.Attempt) && IsCurrent(account, token);
+        }
+        catch (Exception)
+        {
+            if (IsCurrent(account, token))
+            {
+                _returnAttempts.RecordCapability(owner, false);
+                logger.Warn("Server checkout capability unavailable. Recovery is paused.");
+            }
+            return false;
+        }
+    }
+
     public async Task ProcessPendingAsync(CancellationToken cancellationToken = default)
     {
         while (_pendingUris.TryDequeue(out var pending))
@@ -168,6 +194,22 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
             if (account.Id is null)
             {
                 PublishStatus(account, "Sign in to refresh your cloud billing status.", request.ReturnTarget, cancellationToken);
+                continue;
+            }
+            if (!await VerifyReturnCapabilityAsync(account, cancellationToken))
+            {
+                // Preserve the first owned success for explicit recovery. A late
+                // callback cannot overwrite a cooldown, dismissal or completed attempt.
+                if (request.Kind == BillingCheckoutReturnKind.CheckoutSuccess
+                    && !string.IsNullOrWhiteSpace(request.Provider)
+                    && !string.IsNullOrWhiteSpace(request.ProviderSessionId)
+                    && IsCurrent(account, cancellationToken)
+                    && _handledCheckouts.TryAdd((account, request.AttemptId), 0))
+                {
+                    var deferred = new PendingCheckout(account, request, UnconfirmedMessage,
+                        _clock.GetUtcNow(), Interlocked.Increment(ref _pendingSequence));
+                    if (_pendingCheckouts.TryAdd(account, deferred)) PersistPending(deferred);
+                }
                 continue;
             }
             // A later browser return may follow payment of a previously unpaid checkout.
@@ -222,14 +264,15 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
             if (!CanCheckPaymentStatus)
                 NavigateAfterReturn(request.ReturnTarget, refreshAccount: false);
             else
-                await RetryPendingCheckoutAsync(pending, cancellationToken);
+                await RetryPendingCheckoutAsync(pending, cancellationToken, capabilityChecked: true);
         }
         finally { _retryLock.Release(); }
     }
 
-    private async Task RetryPendingCheckoutAsync(PendingCheckout? pending, CancellationToken cancellationToken)
+    private async Task RetryPendingCheckoutAsync(PendingCheckout? pending, CancellationToken cancellationToken, bool capabilityChecked = false)
     {
         if (pending is null || !IsCurrent(pending.Account, cancellationToken) || !CanCheckPaymentStatus) return;
+        if (!capabilityChecked && !await VerifyReturnCapabilityAsync(pending.Account, cancellationToken)) return;
         var id = BeginConfirmation(pending.Request, pending.Account, cancellationToken);
         using var registration = cancellationToken.Register(NotifyConfirmationProgressChanged);
         try
@@ -256,7 +299,7 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
     public string? ConsumeStatusMessage()
     {
         var status = Interlocked.Exchange(ref _status, null);
-        return status is not null && IsCurrent(status.Account, default) ? status.Message : null;
+        return status is not null && IsCurrent(status.Account, default) && _returnAttempts.CanPresent(status.Account.Attempt) ? status.Message : null;
     }
 
     public async Task ProcessAppActivatedAsync(CancellationToken cancellationToken = default)
@@ -324,6 +367,7 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
                 return;
             }
             if (_portalAccount == account) _portalRefreshPending = false;
+            if (!requireFollowUp && !await VerifyReturnCapabilityAsync(account, cancellationToken)) return;
             var owner = new ClientBillingAccountContext(account.Id, account.Attempt!.Generation);
             await billingService.SyncLifecycleAsync(cancellationToken, owner);
             if (!IsCurrent(account, cancellationToken)) return;
@@ -446,7 +490,8 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
             retryAt ?? _clock.GetUtcNow().AddSeconds(30), Interlocked.Increment(ref _pendingSequence), dismissed);
         PersistPending(_pendingCheckouts[account]);
         // The shell owns pending feedback. Do not load billing again for an unpaid checkout.
-        NavigateAfterReturn(request.ReturnTarget, refreshAccount: false);
+        if (_returnAttempts.CanPresent(account.Attempt))
+            NavigateAfterReturn(request.ReturnTarget, refreshAccount: false);
         NotifyConfirmationProgressChanged();
     }
 

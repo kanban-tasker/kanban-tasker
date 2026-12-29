@@ -278,7 +278,7 @@ public sealed partial class WorkspacesView : Page
             });
             content.Children.Add(new TextBlock
             {
-                Text = "Your account, Billing history, notification delivery audit, and feedback are retained. Feedback is detached from this workspace.",
+                Text = "Your account and its records, notification delivery audit, and feedback are retained. Feedback is detached from this workspace.",
                 Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources["SecondaryTextStyle"],
                 TextWrapping = TextWrapping.Wrap
             });

@@ -125,6 +125,7 @@ public sealed class WinUiBillingService(
                 });
             }
 
+            _returnAttempts.RecordCapability(new(accountId, authenticationGeneration), snapshot.IndependentCheckoutConfigured);
             return snapshot;
         }
         finally
@@ -449,7 +450,11 @@ public sealed class WinUiBillingService(
     {
         cancellationToken.ThrowIfCancellationRequested();
         account ??= CaptureBillingAccount();
-        if (backendSessionService.UsesServerSignIn) RequireIndependentOffer(account, plan);
+        if (backendSessionService.UsesServerSignIn)
+        {
+            var latest = await RefreshCloudAsync(true, cancellationToken, account);
+            RequireIndependentOffer(account, latest, plan);
+        }
         lock (_checkoutLock)
             if (!_openingCheckouts.Add(account))
                 throw new InvalidOperationException("Checkout is already opening. Wait for it to finish before trying again.");
@@ -457,18 +462,18 @@ public sealed class WinUiBillingService(
         finally { lock (_checkoutLock) _openingCheckouts.Remove(account); }
     }
 
-    private void RequireIndependentOffer(ClientBillingAccountContext account, BillingPlanOption? plan)
+    private void RequireIndependentOffer(ClientBillingAccountContext account, ClientBillingSnapshot latest, BillingPlanOption? plan)
     {
         lock (_refreshLock)
         {
             if (_cachedAccountId == account.AccountId && _cachedAuthenticationGeneration == account.AuthenticationGeneration
-                && _cachedSnapshot is { IndependentCheckoutConfigured: true } current
-                && (plan is null ? current.Status?.ManagementMode == "portal"
-                    : plan.CheckoutAvailable && current.SubscriptionPlans.Contains(plan)))
+                && ReferenceEquals(_cachedSnapshot, latest) && latest.IndependentCheckoutConfigured
+                && (plan is null ? latest.Status?.ManagementMode == "portal"
+                    : IndependentBillingCatalog.IsCurrentOffer(latest.SubscriptionPlans, plan)))
                 return;
         }
 
-        throw new InvalidOperationException("Refresh your server's current plan before opening billing.");
+        throw new InvalidOperationException("Your server could not confirm this offer. Refresh access and try again.");
     }
 
     private async Task<string> StartOwnedCheckoutAsync(BillingPlanOption plan, BillingCheckoutReturnTarget returnTarget,
@@ -672,7 +677,8 @@ public sealed class WinUiBillingService(
         if (backendSessionService.UsesServerSignIn)
         {
             account ??= CaptureBillingAccount();
-            RequireIndependentOffer(account, null);
+            var latest = await RefreshCloudAsync(true, cancellationToken, account);
+            RequireIndependentOffer(account, latest, null);
         }
         var attempt = _returnAttempts.Begin(BillingReturnFlow.Portal, BillingCheckoutReturnTarget.Settings, account);
         var accessToken = await GetBillingAccountTokenAsync(new(attempt.AccountId, attempt.Generation), cancellationToken);

@@ -309,11 +309,28 @@
                             IsEnabled="{Binding CanSaveCloudWorkspacesLocally}"
                             Visibility="{Binding ShowSaveCloudWorkspacesLocally, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
+                    <Button Command="{Binding RefreshBillingStatusCommand}"
+                        Content="Refresh access"
+                        Visibility="{Binding ShowCloudOpenBillingCard, Converter={StaticResource BoolToVisibility}}" />
                     <HyperlinkButton
                         x:Name="CloudWorkspaceDownloadsLink"
                         Content="Download cloud workspaces on the web"
                         Visibility="{Binding ShowSaveCloudWorkspacesLocally, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
+            </controls:SettingsCard>
+<controls:SettingsCard
+                ContentAlignment="Vertical"
+                Description="Cloud attachment storage used by this account."
+                Header="Attachment storage"
+                HorizontalContentAlignment="Stretch"
+                Visibility="{Binding ShowWorkspaceStorage, Converter={StaticResource BoolToVisibility}}">
+                <Border HorizontalAlignment="Stretch" Padding="14" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
+                    <StackPanel Spacing="8">
+                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding BillingStorageSummary}" TextWrapping="WrapWholeWords" />
+                        <ProgressBar Maximum="100" Value="{Binding BillingStoragePercent}" />
+                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding BillingStorageDetail}" TextWrapping="WrapWholeWords" />
+                    </StackPanel>
+                </Border>
             </controls:SettingsCard>
 <InfoBar IsOpen="{Binding HasCloudActionMessage}" IsClosable="False" Message="{Binding CloudActionMessage}" Severity="{Binding CloudActionSeverity, Converter={StaticResource StringToInfoBarSeverity}}" />
 <ContentControl x:Name="PlanHeading" Visibility="{Binding ShowCommerce, Converter={StaticResource BoolToVisibility}}" Content="Plan" IsTabStop="True" Padding="0" Margin="0,20,0,4" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Left" AutomationProperties.Name="Plan" AutomationProperties.HeadingLevel="Level2" />
@@ -383,10 +400,10 @@
 <controls:SettingsCard
                 x:Name="UnavailableBillingCard"
                 Description="{Binding BillingStatus}"
-                Header="Billing unavailable"
+                Header="{Binding AccessUnavailableHeader}"
                 Visibility="{Binding ShowUnavailableBillingCard, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="12">
-                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="Could not load billing" />
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding AccessUnavailableTitle}" />
                     <TextBlock Text="{Binding BillingStatus}" TextWrapping="WrapWholeWords" />
                     <Border
                         Padding="12"
@@ -397,7 +414,7 @@
                         <StackPanel Spacing="4">
                             <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="REMOTE API" />
                             <TextBlock FontWeight="SemiBold" Text="{Binding CloudBackendUrl}" TextWrapping="WrapWholeWords" />
-                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Start the Kanban backend, then retry the connection. Health checks do not sign you in or contact Billing." TextWrapping="WrapWholeWords" />
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Start the Kanban backend, then retry the connection. Health checks do not sign you in." TextWrapping="WrapWholeWords" />
                         </StackPanel>
                     </Border>
                     <controls:WrapPanel
@@ -713,7 +730,7 @@
                 Description="Cloud attachment storage used by this account."
                 Header="Usage: attachment storage"
                 HorizontalContentAlignment="Stretch"
-                Visibility="{Binding ShowBillingStorageMeter, Converter={StaticResource BoolToVisibility}}">
+                Visibility="{Binding ShowUsageStorage, Converter={StaticResource BoolToVisibility}}">
                 <Border HorizontalAlignment="Stretch" Padding="14" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
                     <StackPanel Spacing="8">
                         <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding BillingStorageSummary}" TextWrapping="WrapWholeWords" />
@@ -880,7 +897,7 @@
                 Visibility="{Binding ShowAccountDeletionCard, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel MaxWidth="620" HorizontalAlignment="Stretch" Spacing="10">
                     <TextBlock Text="This permanently deletes cloud workspaces where you are the only member, sign-in methods, sessions, and connected Microsoft To Do integration data." TextWrapping="WrapWholeWords" />
-                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Billing records required for legal, tax, fraud, and support reasons may be retained with contact details removed." TextWrapping="WrapWholeWords" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Records required for legal, tax, fraud, and support reasons may be retained with contact details removed." TextWrapping="WrapWholeWords" />
                     <Button
                         Click="DeleteAccountButton_Click"
                         Content="Delete Kanban Tasker account"

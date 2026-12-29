@@ -56,7 +56,7 @@ public sealed class AttachmentStorageUsageService(
         {
             throw new AttachmentOperationException(
                 "attachments_not_included",
-                "Attachments are not included in the current plan.");
+                "Attachments are unavailable for this account.");
         }
 
         if (usage.LimitBytes > 0 && usage.UsedBytes + usage.ReservedBytes + uploadSizeBytes > usage.LimitBytes)
