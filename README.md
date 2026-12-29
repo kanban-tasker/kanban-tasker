@@ -2,6 +2,8 @@
 
 Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists and attachments with each task. This repository contains the **Windows desktop app**, the **ASP.NET Core API** and the shared .NET libraries. Windows can store work on one PC. For shared workspaces and cross-device access, run the API and connect a browser or native client.
 
+[Project map](docs/architecture.md) · [Windows](docs/windows.md) · [Local demo](#container-quick-start) · [Hosting](docs/hosting.md) · [Configuration](docs/configuration.md)
+
 | I want to… | Start here |
 | --- | --- |
 | Use Windows offline | [Build and run WinUI](docs/windows.md). Local mode uses SQLite. No server or subscription is required. |
@@ -15,7 +17,7 @@ Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists
 
 This local example runs the API, PostgreSQL 18, a disposable Keycloak realm for sign-in, and the React app. It stores files in a Docker volume. You need PowerShell 7.4+, Docker Compose v2 with Linux containers, and two compatible source checkouts. No Azure account, payment service or external identity registration is required.
 
-1. Put `kanban-tasker` and `kanban-tasker-web-react` side by side. For another layout, set `$env:BOARDS_WEB_DIR` to the absolute React checkout path. Use a private directory and keep ports 51470–51472 available.
+1. Clone [the React client](https://github.com/kanban-tasker/kanban-tasker-web-react) beside this checkout. The default layout is `kanban-tasker/` and `kanban-tasker-web-react/` in the same parent directory. For another layout, set `$env:BOARDS_WEB_DIR` to the absolute React checkout path. Use a private directory and keep ports 51470–51472 available. Run `docker compose ls` first. If another checkout owns the `boards-sandbox` project, choose a separate project name and free the ports before starting.
 2. In a fresh API checkout, run the following from the repository root. The first command creates random passwords, session keys and a local settings file in the ignored `.community/compose` directory. Run it **once**. Keep these files private.
 
    ~~~powershell
@@ -24,10 +26,12 @@ This local example runs the API, PostgreSQL 18, a disposable Keycloak realm for 
    docker compose ps
    ~~~
 
-3. When [API readiness](http://127.0.0.1:51470/health/ready) returns HTTP 200, open [the web app](http://127.0.0.1:51472). Choose single sign-on. The page under `127.0.0.1:51471/realms/boards` is the local demo identity provider. Use `owner` and its generated password from `.community/compose/realm.json`. Keep the host spelling `127.0.0.1` throughout.
+3. When [API readiness](http://127.0.0.1:51470/health/ready) returns HTTP 200, open [the web app](http://127.0.0.1:51472). Choose **Continue with single sign-on**. The page under `127.0.0.1:51471/realms/boards` is the local demo identity provider. Open `.community/compose/realm.json` locally and find the `owner` entry in `users`. Its password is the `value` in that user's `credentials` list. Keep the host spelling `127.0.0.1` throughout.
 4. Create a board, save a task and reload the page. Try `member` in a second browser profile. That account should have its own workspace and should not see the first user's private board. The `denied` login should be refused by the API.
 
 Stop with `docker compose down`. Resume with `docker compose up -d`. Retain the volumes **and** generated settings together. The demo identity service imports its example accounts when recreated. Do not expose this stack to the internet or use it for data you cannot replace.
+
+If Docker reports that all predefined address pools have been fully subnetted, keep the generated credentials. Choose a private subnet that does not overlap your network, VPN or existing Docker networks. Put a [Compose override](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/) outside the checkout with that subnet under `networks.default.ipam.config`, then pass both files to every Compose command. Avoid removing unrelated networks. For example, after the images build, run `docker compose -f compose.yaml -f ../local-network.yaml up -d`.
 
 For the API without React, a local debugger, optional Admin, alternative storage or startup failures, see the [development guide](docs/development.md).
 
