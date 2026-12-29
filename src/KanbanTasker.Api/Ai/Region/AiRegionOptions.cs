@@ -4,6 +4,10 @@ public sealed class AiRegionOptions
 {
     public const string SectionName = "AiRegion";
 
+    public string Mode { get; set; } = "GeoIP";
+
+    public string CountryCode { get; set; } = string.Empty;
+
     public string DatabasePath { get; set; } = string.Empty;
 
     public string StorageBlobUri { get; set; } = string.Empty;

@@ -353,16 +353,7 @@ builder.Services.AddKanbanDbContextFactory(options =>
         ?? ResolveMigrationsAssembly(options.Provider);
 });
 
-builder.Services.Configure<AiRegionOptions>(builder.Configuration.GetSection(AiRegionOptions.SectionName));
-builder.Services.AddSingleton<MaxMindCountryDatabase>();
-if (community == null || community.AiEnabled)
-{
-    builder.Services.AddHostedService<CountryDatabaseSyncService>();
-    builder.Services.AddHostedService(provider => provider.GetRequiredService<MaxMindCountryDatabase>());
-}
-builder.Services.AddScoped<IAiRegionContext, HttpAiRegionContext>();
-builder.Services.AddScoped<IAiRegionalPolicy, ObservedAiRegionalPolicy>();
-builder.Services.AddExceptionHandler<AiRegionExceptionHandler>();
+builder.Services.AddAiRegion(builder.Configuration, community);
 
 builder.Services.Configure<OpenAiOptions>(builder.Configuration.GetSection("OpenAI"));
 builder.Services.AddScoped<IAiProvider>(serviceProvider =>

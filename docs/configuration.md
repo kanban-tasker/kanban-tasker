@@ -49,10 +49,33 @@ For replicas, read [runtime and migrations](hosting.md#runtime-and-migrations) b
 
 The `SelfHosted` profile can use Kora without connecting to Billing. Model usage is charged to the operator's provider account. Limit the accounts allowed to sign in, review [request limits](options.md#request-limits) and set spending controls with the provider. Never put a provider key in a client build, browser settings, a checked-in file or the example Compose environment.
 
-1. Use `Installation__Profile=SelfHosted` and `Billing__Enabled=false`. Set `Features__AiEnabled=true` and provide `OpenAI__ApiKey` to the **API process** through your deployment's secret store. Startup rejects an enabled feature with a missing key. Set `OpenAI__Model` to a Responses API model available to that operator and choose `OpenAI__MaxOutputTokens`. The settings for running Kora locally inside the Windows app are separate.
-2. Mount a licensed, current GeoLite2-Country or GeoIP2-Country MMDB file at `AiRegion__DatabasePath` inside the API host. Keep it updated. The reader accepts files up to 64 MiB and uses the build time in the file. `AiRegion__MaximumDatabaseAgeDays` accepts 1 through 7. The optional [Azure Blob sync](../src/KanbanTasker.Api/Ai/Region/CountryDatabaseSyncService.cs) needs a writable destination, an authorized identity and a private HTTPS blob URL without a query string. Leave `AiRegion__StorageBlobUri` unset when maintaining the file yourself.
-3. Verify that the API sees the real public client address and ignores forged forwarding headers. Behind a reverse proxy, configure only your [trusted proxy networks](options.md#reverseproxy) and the correct hop limit. Set `AiRegion__IngressVerified=true` after verifying the ingress. The [availability endpoint](../src/KanbanTasker.Api/Controllers/Ai/AiAvailabilityController.cs) reports region eligibility. Unverified ingress, a private or loopback address, an unsupported country, and missing or stale data can block new requests.
-4. Restart the API. With an authorized user, check `GET /api/v1/billing/overview` for `billingEnabled=false`, `status.subscriptionStatus=disabled` and the `workspace_access` and `ai_assistant` flags. `GET /api/v1/ai/availability` checks regional availability separately. Test a short prompt from a permitted location. A successful exchange should appear in history without a credit charge. A repeated message ID should reuse the same response.
+Use `Installation__Profile=SelfHosted` and `Billing__Enabled=false`. Set `Features__AiEnabled=true` and provide `OpenAI__ApiKey` to the **API process** through your deployment's secret store. Startup rejects an enabled feature with a missing key. Set `OpenAI__Model` to a Responses API model available to that operator and choose `OpenAI__MaxOutputTokens`. The settings for running Kora locally inside the Windows app are separate.
+
+Choose one way to establish location. Check [OpenAI's current supported countries and territories](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories) before offering access. OpenAI may suspend accounts that provide access outside supported locations.
+
+### GeoIP by default
+
+1. Mount a licensed, current GeoLite2-Country or GeoIP2-Country MMDB file at `AiRegion__DatabasePath` inside the API host. Keep it updated. The reader accepts files up to 64 MiB and uses the build time in the file. `AiRegion__MaximumDatabaseAgeDays` accepts 1 through 7. The optional [Azure Blob sync](../src/KanbanTasker.Api/Ai/Region/CountryDatabaseSyncService.cs) needs a writable destination, an authorized identity and a private HTTPS blob URL without a query string. Leave `AiRegion__StorageBlobUri` unset when maintaining the file yourself.
+2. Verify that the API sees the real public client address and ignores forged forwarding headers. Behind a reverse proxy, configure only your [trusted proxy networks](options.md#reverseproxy) and the correct hop limit. Set `AiRegion__IngressVerified=true` after verifying the ingress. Unverified ingress, a private or loopback address, an unsupported country, and missing or stale data can block new requests.
+
+### Private installation in one country without GeoIP
+
+Use `SingleCountry` only if you can restrict the **entire API** to people physically present in one supported country, for example on a private workplace network without remote access. You are responsible for enforcing that restriction, including for the anonymous availability endpoint. An email allowlist or the server's location alone cannot establish where a person is. Keep GeoIP for public or multi-country access.
+
+This example assumes the private installation and its users are confined to the United States.
+
+```dotenv
+AiRegion__Mode=SingleCountry
+AiRegion__CountryCode=US
+```
+
+Use the actual uppercase ISO 3166-1 alpha-2 code. Remove the database path, Blob URI, database age and ingress verification settings. The API skips database loading, updates and IP lookups. Every request uses the configured country and the same [reviewed allowlist](../src/KanbanTasker.Application/Ai/Region/AiRegionalPolicy.cs). The API cannot detect travel or a change in network exposure. Disable this mode before opening access to other locations.
+
+Startup rejects unsupported or missing codes, conflicting GeoIP settings, and use outside AI-enabled `SelfHosted` with Billing disabled. To restore GeoIP, remove both settings, configure the database and verify ingress as above.
+
+### Verify operator-funded access
+
+Restart the API. With an authorized user, check `GET /api/v1/billing/overview` for `billingEnabled=false`, `status.subscriptionStatus=disabled` and the `workspace_access` and `ai_assistant` flags. `GET /api/v1/ai/availability` checks regional availability separately. In single-country mode, also verify that requests from outside the private location cannot reach the API. Test a short prompt from a permitted location. A successful exchange should appear in history without a credit charge. A repeated message ID should reuse the same response.
 
 Unmetered clients skip usage estimates and credit balances. The API keeps normal workspace authorization, feature and geographic checks, rate limits, and durable retry records. Requests for a credit quote or usage summary return HTTP 400. On `SelfHostedWithBilling` the operator must also configure Billing and grant AI access to the plan. `Managed` keeps its existing Billing policy.
 

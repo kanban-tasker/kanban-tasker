@@ -429,10 +429,12 @@ Server-side model and output budget. Independent AI requires the feature flag an
 
 ### AiRegion
 
-Geographic availability checks. Configure the local country database and its refresh source before relying on region detection. [Source](../src/KanbanTasker.Api/Ai/Region/AiRegionOptions.cs)
+Geographic availability checks default to `GeoIP`. Only AI-enabled `SelfHosted` installations with Billing disabled can use [SingleCountry](configuration.md#private-installation-in-one-country-without-geoip). The operator must restrict the entire API to the configured country. [Source](../src/KanbanTasker.Api/Ai/Region/AiRegionOptions.cs)
 
 | Environment variable | Type | Initial value |
 | --- | --- | --- |
+| `AiRegion__Mode` | `string` | `GeoIP` |
+| `AiRegion__CountryCode` | `string` | `empty` |
 | `AiRegion__DatabasePath` | `string` | `empty` |
 | `AiRegion__StorageBlobUri` | `string` | `empty` |
 | `AiRegion__IngressVerified` | `bool` | `false` |
