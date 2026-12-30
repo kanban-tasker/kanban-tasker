@@ -48,7 +48,7 @@ $config = @{
     Billing=@{Enabled=$false}
     Email=@{Enabled=$false}
     Features=@{AiEnabled=$false; AttachmentsEnabled=$true; McpEnabled=$false}
-    Limits=@{MaxWorkspaces=0;MaxAttachmentSizeMB=100;StorageQuotaGB=25}
+    Limits=@{MaxWorkspaces=0}
     Attachments=@{ Provider='AzureBlob';ConnectionString="DefaultEndpointsProtocol=http;AccountName=boards;AccountKey=$storage;BlobEndpoint=http://127.0.0.1:51474/boards;";Container='boards';ConfigureCorsOnStartup=$true;CorsAllowedOrigins=@($origin) }
 }
 if ($Compose) {

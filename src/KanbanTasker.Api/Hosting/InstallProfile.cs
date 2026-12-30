@@ -1,3 +1,4 @@
+using KanbanTasker.Api.Attachments;
 using KanbanTasker.Application.Attachments;
 using KanbanTasker.Application.Billing;
 
@@ -66,11 +67,14 @@ public static class InstallProfile
             throw new InvalidOperationException("Enable Features:McpEnabled before enabling MCP.");
         var attachments = config.GetValue("Features:AttachmentsEnabled", true);
         var max = config.GetValue<int>("Limits:MaxWorkspaces");
-        var mb = config.GetValue("Limits:MaxAttachmentSizeMB", 100);
-        var gb = config.GetValue("Limits:StorageQuotaGB", 25);
-        var installationBytes = config.GetValue("Limits:InstallationAttachmentBytes", gb * 1_000_000_000L);
-        if (max < 0 || mb is < 1 or > 1000 || gb < 1 || installationBytes < 1)
-            throw new InvalidOperationException("Invalid community storage or workspace limits.");
+        // Only SelfHosted has opt-in quotas. The connected profile retains the
+        // previous file and installation ceilings in addition to Billing policy.
+        var mb = config.GetValue("Limits:MaxAttachmentSizeMB", connected ? 100 : 0);
+        var gb = config.GetValue("Limits:StorageQuotaGB", connected ? 25 : 0);
+        var installationBytes = config.GetValue("Limits:InstallationAttachmentBytes", connected ? gb * 1_000_000_000L : 0L);
+        if (max < 0 || mb < 0 || gb < 0 || installationBytes < 0 ||
+            (connected && (mb is 0 or > 1000 || gb == 0 || installationBytes == 0)))
+            throw new InvalidOperationException("Invalid self-hosted storage or workspace limits.");
         if (attachments && !(config["Attachments:Provider"] switch
             {
                 "LocalFileSystem" or "S3Compatible" => Path.IsPathFullyQualified(config["Attachments:Root"] ?? ""),
@@ -81,12 +85,15 @@ public static class InstallProfile
             throw new InvalidOperationException("Set up persistent storage or disable attachments.");
         if (!attachments)
             builder.Services.PostConfigure<KanbanTasker.Application.Feedback.FeedbackOptions>(o => o.Screenshots.Enabled = false);
+        var provider = config["Attachments:Provider"];
         builder.Services.PostConfigure<AttachmentOptions>(o =>
         {
-            o.MaxFileSizeBytes = mb * 1_000_000L;
-            o.AccountQuotaBytes = gb * 1_000_000_000L;
-            o.InstallationQuotaBytes = installationBytes;
+            o.ApplyIndependentLimits(mb * 1_000_000L, gb * 1_000_000_000L, installationBytes);
+            if (provider is "LocalFileSystem" or "S3Compatible")
+                o.SingleUploadThresholdBytes = o.MaxFileSizeBytes; // The API proxy accepts a single streamed PUT.
+            else if (!connected && provider == "AzureBlob")
+                AzureBlobAttachmentStorage.ApplyTransferLimits(o);
         });
-        return new CommunityFeatures(ai, attachments, max, gb * 1_000_000_000L);
+        return new CommunityFeatures(ai, attachments, max, gb * 1_000_000_000L, mb * 1_000_000L);
     }
 }

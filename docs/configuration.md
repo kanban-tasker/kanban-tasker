@@ -39,9 +39,13 @@ These settings are read directly or affect the meaning of the [option defaults](
 | `Features__AiEnabled` | false | Requires `OpenAI__ApiKey`. See [Operator-funded Kora](#operator-funded-kora). |
 | `Features__McpEnabled` | false | Independent permission to enable MCP. Also configure `Mcp__Enabled`, OAuth and its storage. |
 | `Limits__MaxWorkspaces` | 0 | Active owned workspaces. Zero is unlimited in the independent no-Billing policy. |
-| `Limits__MaxAttachmentSizeMB` | 100 | Integer 1–1000, decimal MB. Replaces `Attachments__MaxFileSizeBytes` for self-hosted profiles. |
-| `Limits__StorageQuotaGB` | 25 | Positive decimal GB per account. Replaces `Attachments__AccountQuotaBytes`. |
-| `Limits__InstallationAttachmentBytes` | Storage quota × 1,000,000,000 | Positive installation-wide byte limit shared by all accounts. Replaces `Attachments__InstallationQuotaBytes`. |
+| `Limits__MaxAttachmentSizeMB` | 0 in SelfHosted, 100 in SelfHostedWithBilling | Whole decimal MB per task attachment. SelfHostedWithBilling accepts 1–1000. Replaces `Attachments__MaxFileSizeBytes` in both self-hosted profiles. |
+| `Limits__StorageQuotaGB` | 0 in SelfHosted, 25 in SelfHostedWithBilling | Whole decimal GB per account. With Billing, the plan's explicit byte limit takes precedence. Replaces `Attachments__AccountQuotaBytes` in both self-hosted profiles. |
+| `Limits__InstallationAttachmentBytes` | 0 in SelfHosted, storage quota × 1,000,000,000 in SelfHostedWithBilling | Whole bytes shared across accounts. Replaces `Attachments__InstallationQuotaBytes` in both self-hosted profiles. |
+
+In `SelfHosted`, omit any of these three settings or set it to zero for no application quota at that level. Each positive value applies independently. For example, `Limits__InstallationAttachmentBytes=50000000000` limits all active and pending task files to a combined 50 GB without imposing a separate per-account or per-file quota. Older generated settings explicitly set 100 MB and 25 GB. Remove those keys to adopt the new defaults. Set all three limits explicitly to keep a previous shared ceiling.
+
+`SelfHostedWithBilling` requires positive values for all three limits and retains its existing defaults. `Managed` uses its own storage configuration and Billing policy. Check [transport constraints](hosting.md#attachments-and-exports) before accepting large files.
 
 For replicas, read [runtime and migrations](hosting.md#runtime-and-migrations) before changing any `Runtime`, `DataProtection` or `SharedState` field. Billing-disabled servers still enforce membership, storage limits and configured feature switches.
 

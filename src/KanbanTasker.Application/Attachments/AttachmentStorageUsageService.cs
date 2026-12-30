@@ -59,7 +59,9 @@ public sealed class AttachmentStorageUsageService(
                 "Attachments are unavailable for this account.");
         }
 
-        if (usage.LimitBytes > 0 && usage.UsedBytes + usage.ReservedBytes + uploadSizeBytes > usage.LimitBytes)
+        // Keep the aggregate representable even when the operator does not set a quota.
+        var limit = usage.LimitBytes > 0 ? usage.LimitBytes : long.MaxValue;
+        if (uploadSizeBytes > limit - usage.UsedBytes - usage.ReservedBytes)
         {
             throw new AttachmentOperationException(
                 "quota_exceeded",
