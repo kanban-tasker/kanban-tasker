@@ -11,6 +11,41 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed partial class ListsViewModelTagTests
 {
     [Fact]
+    public async Task PagedCatalogRefreshUpdatesVisibleChipsAndKeepsTagExpansionAndDraft()
+    {
+        var row = new TaskListItemDto { Id = 1, ListId = 1, Tags = "Design, QA, UX, Ops" };
+        var source = new ItemReader
+        {
+            Read = (_, _) => Task.FromResult(new PageDto<TaskListItemDto>([row], null, "v1", 1))
+        };
+        var catalog = new FakeTagCatalogService(
+            new TaskTagDto { Id = 1, Name = "Design", ColorHex = "#22C55E" });
+        using var model = CreatePaged(new(), source, out _, catalog);
+        await model.InitializeAsync();
+        var group = Assert.Single(model.ItemGroups);
+        var first = Assert.Single(group.Items);
+        Assert.Equal("#22C55E", first.DisplayTagChips[0].ColorHex);
+        first.DisplayTagChips[^1].Command!.Execute(null);
+        Assert.True(first.AreAllTagsShown);
+        model.OpenItemEditor(row);
+        model.EditorItemNotes = "Unsubmitted draft";
+
+        catalog.Tags = [new TaskTagDto { Id = 1, Name = "Design", ColorHex = "#EF4444" }];
+        await model.RefreshItemPagesCommand.ExecuteAsync(null);
+
+        var refreshed = Assert.Single(Assert.Single(model.ItemGroups).Items);
+        Assert.Equal("#EF4444", refreshed.DisplayTagChips[0].ColorHex);
+        Assert.Equal("#EF4444", model.EditorItemTagChips[0].ColorHex);
+        Assert.Equal("Unsubmitted draft", model.EditorItemNotes);
+        Assert.True(refreshed.AreAllTagsShown);
+
+        await model.RefreshItemPagesCommand.ExecuteAsync(null);
+        Assert.Same(refreshed, Assert.Single(Assert.Single(model.ItemGroups).Items));
+        refreshed.DisplayTagChips[^1].Command!.Execute(null);
+        Assert.False(refreshed.AreAllTagsShown);
+    }
+
+    [Fact]
     public async Task RefreshedInlineTagsResolveNewlySavedEditorReferencesWithoutCatalogLookup()
     {
         var row = new TaskListItemDto { Id = 1, ListId = 1, Tags = "", TagDisplay = [] };

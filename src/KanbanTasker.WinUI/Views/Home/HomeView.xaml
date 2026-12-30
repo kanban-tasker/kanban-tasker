@@ -196,16 +196,16 @@
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Symbol="List" />
                                     <StackPanel Grid.Column="1" Spacing="2">
-                                        <TextBlock FontWeight="SemiBold" Text="{x:Bind Title, Mode=OneWay}" />
+                                        <TextBlock FontWeight="SemiBold" Text="{x:Bind Title, Mode=OneTime}" />
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="{x:Bind List.Name, Mode=OneWay}" />
+                                            Text="{x:Bind List.Name, Mode=OneTime}" />
                                     </StackPanel>
                                     <TextBlock
                                         Grid.Column="2"
                                         VerticalAlignment="Center"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind DueAt, Converter={StaticResource FriendlyDateConverter}, Mode=OneWay}" />
+                                        Text="{x:Bind DueAt, Converter={StaticResource FriendlyDateConverter}, Mode=OneTime}" />
                                 </Grid>
                             </Border>
                             </Button>

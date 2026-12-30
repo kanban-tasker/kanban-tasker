@@ -113,6 +113,32 @@ public sealed partial class TaskSchedulePagingTests
     }
 
     [Fact]
+    public async Task TodayRefreshReplacesDueListItemSnapshotEvenWhenIdIsUnchanged()
+    {
+        var due = DateTimeOffset.Now;
+        var state = new State
+        {
+            Summary = Task.FromResult(new TodaySummaryDto([], [],
+                [new() { Id = 12, Title = "Review", List = new() { Name = "Design" }, DueAt = due }], 2, 0, "v1"))
+        };
+        var model = Create(state);
+        model.ConfigureForTodayView();
+        await model.RefreshAsync();
+        var before = Assert.Single(model.ListItemsDueToday);
+
+        state.Summary = Task.FromResult(new TodaySummaryDto([], [],
+            [new() { Id = 12, Title = "Publish", List = new() { Name = "Release" }, DueAt = due.AddMinutes(5) }], 2, 0, "v1"));
+        await model.RefreshAgendaCommand.ExecuteAsync(null);
+
+        var after = Assert.Single(model.ListItemsDueToday);
+        Assert.NotSame(before, after);
+        Assert.Equal("Publish", after.Title);
+        Assert.Equal("Release", after.List?.Name);
+        Assert.Equal(due.AddMinutes(5), after.DueAt);
+        model.CancelAgendaReads();
+    }
+
+    [Fact]
     public async Task HomeLoadsTodayAndSummaryWithoutReadingTheCalendarOnOpenOrRefresh()
     {
         var state = new State
