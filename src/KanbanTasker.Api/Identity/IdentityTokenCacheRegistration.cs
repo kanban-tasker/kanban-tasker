@@ -104,7 +104,7 @@ internal static class IdentityTokenCacheRegistration
         services.AddStackExchangeRedisCache(options =>
         {
             options.Configuration = connection;
-            options.InstanceName = configuration["Authentication:TokenCache:RedisInstanceName"] ?? "KanbanTaskerCommunity:";
+            options.InstanceName = configuration["Authentication:TokenCache:RedisInstanceName"] ?? PackageDefaults.DataFolder + ":";
         });
         return true;
     }

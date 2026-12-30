@@ -10,6 +10,14 @@ public static class InstallProfile
     public static CommunityFeatures? Configure(WebApplicationBuilder builder)
     {
         var config = builder.Configuration;
+#if PUBLISHER_DEVELOPMENT
+        if (!builder.Environment.IsDevelopment())
+            throw new InvalidOperationException("Publisher workstation settings require Development.");
+        var folder = Path.Combine(AppContext.BaseDirectory, "publisher");
+        config.AddJsonFile(Path.Combine(folder, "appsettings.json"), false, false)
+              .AddJsonFile(Path.Combine(folder, "policy.json"), false, false)
+              .AddJsonFile(Path.Combine(folder, "appsettings.Development.json"), false, false);
+#endif
         if (builder.Environment.IsDevelopment())
         {
             config.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
@@ -17,6 +25,17 @@ public static class InstallProfile
                 .AddEnvironmentVariables();
         }
 
+#if PUBLISHER_DEVELOPMENT
+        if (config["Installation:Profile"] != "Managed" ||
+            !Uri.TryCreate(config["Billing:BaseUrl"], UriKind.Absolute, out var localBilling) || !localBilling.IsLoopback ||
+            !BillingEnvironmentPolicy.IsAllowed("Development", new BillingOptions
+            {
+                Enabled = true,
+                BaseUrl = localBilling.OriginalString,
+                TokenUrl = config["Billing:TokenUrl"]
+            }))
+            throw new InvalidOperationException("Publisher development requires Managed with local Billing endpoints.");
+#endif
         if (config["Installation:Profile"] == "Managed")
         {
             if (!config.GetValue<bool>("Billing:Enabled") || config.GetValue<bool>("Authentication:AllowLocalDevAuth"))

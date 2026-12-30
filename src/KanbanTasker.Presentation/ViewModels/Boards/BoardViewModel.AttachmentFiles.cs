@@ -91,7 +91,7 @@ public partial class BoardViewModel
             if (owner.CloudSession is null || id <= 0)
                 throw new InvalidOperationException("Cloud attachment download is not available.");
 
-            var folder = Path.Combine(Path.GetTempPath(), "KanbanTaskerCommunity", "Attachments");
+            var folder = Path.Combine(Path.GetTempPath(), PackageDefaults.DataFolder, "Attachments");
             Directory.CreateDirectory(folder);
             tempPath = Path.Combine(folder, $"{Guid.NewGuid():N}_{SanitizeFileName(name)}");
             await using (var destination = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))

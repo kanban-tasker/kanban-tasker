@@ -7,6 +7,8 @@
 **/node_modules
 **/dist
 **/.env*
+**/*.Local.props
+**/*.Local.targets
 **/appsettings.*.json
 **/config.*.yaml
 **/secrets.json
@@ -27,3 +29,7 @@
 **/.yarn/install-state.gz
 **/test-results
 **/TestResults
+**/BundleArtifacts
+**/AppPackages
+**/Package.StoreAssociation.xml
+**/*.csproj.user

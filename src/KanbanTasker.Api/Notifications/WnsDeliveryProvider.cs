@@ -166,7 +166,7 @@ public sealed class WnsDeliveryProvider(
     private static string CreateToastXml(PushNotificationMessage message)
     {
         var expiration = Uri.EscapeDataString(DateTime.SpecifyKind(message.ExpiresAt, DateTimeKind.Utc).ToString("O"));
-        var launch = $"kanban-community://notifications/reminder?workspaceId={message.WorkspaceId}&taskId={message.TaskId}&reminderJobId={message.ReminderJobId}&expiresAt={expiration}";
+        var launch = $"{PackageDefaults.Scheme}://notifications/reminder?workspaceId={message.WorkspaceId}&taskId={message.TaskId}&reminderJobId={message.ReminderJobId}&expiresAt={expiration}";
         return $"""
             <toast launch="{EscapeXml(launch)}">
               <visual>

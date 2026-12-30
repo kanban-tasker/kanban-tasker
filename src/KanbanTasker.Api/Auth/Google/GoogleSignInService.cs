@@ -470,7 +470,7 @@ public sealed class GoogleSignInService(
         // This is not an OAuth redirect change or a general relaxation for web return URLs.
         const string prefix = "?authAttempt=";
         return clientKind == AuthClientKinds.WinUi
-            && uri.Scheme is "kanban-community" or "kanban-community-staging"
+            && uri.Scheme is PackageDefaults.Scheme or PackageDefaults.Staging
             && uri.Host == "auth" && uri.AbsolutePath == "/google"
             && string.IsNullOrEmpty(allowedUri.Query)
             && string.IsNullOrEmpty(uri.Fragment)

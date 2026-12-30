@@ -4196,7 +4196,7 @@ namespace KanbanTasker.Presentation.ViewModels
         {
             var safeTitle = string.Join("_", (task.Title.Length == 0 ? "Untitled" : task.Title).Split(Path.GetInvalidFileNameChars()));
             var root = _localDataPathService?.TasksRoot
-                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KanbanTaskerCommunity", "Tasks");
+                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), PackageDefaults.DataFolder, "Tasks");
             return Path.Combine(root, $"{task.ID}_{safeTitle}");
         }
 

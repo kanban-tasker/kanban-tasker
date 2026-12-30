@@ -2,7 +2,7 @@
 
 Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists and attachments with each task. This repository contains the **Windows desktop app**, the **ASP.NET Core API** and the shared .NET libraries. Windows can store work on one PC. For shared workspaces and cross-device access, run the API and connect a browser or native client.
 
-[Project map](docs/architecture.md) · [Windows](docs/windows.md) · [Local demo](#container-quick-start) · [Hosting](docs/hosting.md) · [Configuration](docs/configuration.md)
+[Choose a build and configuration](docs/build-profiles.md) · [Project map](docs/architecture.md) · [Windows](docs/windows.md) · [Local demo](#container-quick-start) · [Hosting](docs/hosting.md) · [Configuration](docs/configuration.md)
 
 | I want to… | Start here |
 | --- | --- |

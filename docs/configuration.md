@@ -1,5 +1,7 @@
 # Configuration reference
 
+[Choose a build and configuration](build-profiles.md)
+
 | What you are configuring | Where to look |
 | --- | --- |
 | Server startup, identity, storage, feature gates, host variables and tooling | This page |
