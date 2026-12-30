@@ -69,6 +69,7 @@ public sealed class ClientEnvironmentOptions
             localAcceptancePackage)
             throw new InvalidOperationException("Community requires its own protocol, settings and local database.");
         ValidateSqliteDataSource(configuration, expectedRoot, "The Community database must be under its own data root.");
+        if (!configuration.GetValue("CloudWorkspace:Enabled", true)) return;
         foreach (var url in new[] { WebBaseUrl, configuration["Backend:BaseUrl"] })
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var origin) || origin.UserInfo.Length > 0 ||

@@ -87,7 +87,7 @@
             OpenPaneLength="300"
             PaneDisplayMode="LeftCompact">
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem x:Name="AccountPlanNavigationItem" Content="{x:Bind AccountMenu.AccountTitle, Mode=OneWay}" Tag="AccountPlan" Icon="Contact" ToolTipService.ToolTip="{x:Bind AccountMenu.AccountTitle, Mode=OneWay}" AutomationProperties.Name="{x:Bind AccountMenu.AccountTitle, Mode=OneWay}" />
+                <NavigationViewItem x:Name="AccountPlanNavigationItem" Visibility="{x:Bind ViewModel.ShowAccountNavigation}" Content="{x:Bind AccountMenu.AccountTitle, Mode=OneWay}" Tag="AccountPlan" Icon="Contact" ToolTipService.ToolTip="{x:Bind AccountMenu.AccountTitle, Mode=OneWay}" AutomationProperties.Name="{x:Bind AccountMenu.AccountTitle, Mode=OneWay}" />
             </NavigationView.FooterMenuItems>
             <NavigationView.PaneHeader>
                 <StackPanel Margin="-20,46,12,12" Spacing="10">

@@ -20,6 +20,9 @@ public sealed partial class BackendApiAccessTokenProvider(
     IExternalAuthReturnCoordinator externalAuthReturnCoordinator,
     Configuration.ClientEnvironmentOptions clientEnvironment) : IApiAccessTokenProvider, IBackendSessionService
 {
+    private readonly bool _localOnly = clientEnvironment.ProtocolScheme == "kanban-community"
+        && clientEnvironment.SettingsNamespace == "Community" && !configuration.GetValue("CloudWorkspace:Enabled", true);
+
     public const string SessionSettingKey = "CloudWorkspace.KanbanSession";
     private const string WindowsPushDeviceIdSetting = "CloudPush.Windows.DeviceId";
     private string WinUiAppleReturnUrl => clientEnvironment.BuildProtocolUrl("auth/apple");
@@ -224,6 +227,7 @@ public sealed partial class BackendApiAccessTokenProvider(
 
     private async Task<bool> LaunchIdentityBrowserAsync(string url, long generation, CancellationToken cancellationToken)
     {
+        if (_localOnly) return false;
         bool IsCurrent() => !cancellationToken.IsCancellationRequested && AuthenticationGeneration == generation;
         cancellationToken.ThrowIfCancellationRequested();
         VerifyAuthenticationOwner(generation);
@@ -621,6 +625,7 @@ public sealed partial class BackendApiAccessTokenProvider(
 
     private AuthSessionDto? ReadSession()
     {
+        if (_localOnly) return null;
         lock (_sessionStateLock)
             return settings.Get<AuthSessionDto?>(SessionSettingKey, null);
     }
@@ -887,6 +892,7 @@ public sealed partial class BackendApiAccessTokenProvider(
 
     private HttpClient CreateClient(bool allowAutoRedirect = true)
     {
+        if (_localOnly) throw new InvalidOperationException("Server access is disabled for this installation.");
         var baseUrl = BackendAddressResolver.Resolve(
             configuration["Backend:BaseUrl"],
             configuration.GetValue("Backend:UseHttpsForLocalApi", false));

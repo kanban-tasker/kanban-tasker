@@ -2359,9 +2359,11 @@ public sealed class AccountPlanViewModelCloudWorkspaceTests
         });
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task UnmeteredServerKeepsAccountStorageUnderWorkspace(bool cloud)
+    [InlineData(true, 100)]
+    [InlineData(false, 100)]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    public async Task UnmeteredServerKeepsAccountStorageUnderWorkspace(bool cloud, long limit)
     {
         var mode = new FakeWorkspaceDataModeService();
         if (cloud) await mode.SetModeAsync(WorkspaceDataMode.Cloud);
@@ -2377,7 +2379,7 @@ public sealed class AccountPlanViewModelCloudWorkspaceTests
                 ["workspace_access"] = true,
                 ["attachments.enabled"] = true
             }),
-            StorageUsage = new(10, 0, 100, 90, true, 10)
+            StorageUsage = new(10, 0, limit, limit == 0 ? 0 : 90, true, limit == 0 ? 0 : 10)
         };
         var lifecycle = 0;
         var refreshes = 0;
@@ -2404,7 +2406,9 @@ public sealed class AccountPlanViewModelCloudWorkspaceTests
             || model.ShowCloudPlanComparison || model.ShowPendingPaymentNotice);
         Assert.True(model.ShowWorkspaceStorage && model.ShowAccountDeletionCard);
         Assert.False(model.ShowUsageStorage);
-        Assert.Equal("10 B of 100 B used", model.BillingStorageSummary);
+        Assert.Equal(limit == 0 ? "10 B used" : "10 B of 100 B used", model.BillingStorageSummary);
+        Assert.Equal(limit != 0, model.ShowStoragePercentage);
+        if (limit == 0) Assert.Contains("No storage quota", model.BillingStorageDetail);
         Assert.True(model.ShowWorkspaceDataModeCard);
     }
 

@@ -1,3 +1,7 @@
+using System.Reflection;
+using KanbanTasker.Api.Client;
+using KanbanTasker.WinUI.Services.Backend;
+using KanbanTasker.WinUI.Services.DataMode;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 using KanbanTasker.Shared.Services;
@@ -41,6 +45,89 @@ public sealed class ScopedSettingsServiceTests
             Assert.Equal("owner-b", b.Get(key, ""));
             Assert.Empty(Server("https://one.example.invalid:9443").Get(key, ""));
         }
+    }
+
+    [Fact]
+    public async Task LocalOnlyModeDoesNotRequireAnOriginOrOverwritePreviousCloudState()
+    {
+        var settings = new FakeSettingsService();
+        settings.Set("WorkspaceDataMode", "Cloud");
+        settings.Set("CloudWorkspace.KanbanSession", "preserve");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CloudWorkspace:Enabled"] = "false",
+            ["WorkspaceDataModeDefault"] = "Cloud",
+            ["Authentication:Mode"] = "Providers"
+        }).Build();
+
+        Assert.Equal("LocalOnly::", IndependentSettingsScope.GetProviderScope(config));
+        var mode = new WorkspaceDataModeService(settings, config, CreateEnvironment("Community"));
+        Assert.True(mode.IsLocalOnly && mode.IsIndependentInstallation);
+        Assert.Equal(WorkspaceDataMode.Local, mode.CurrentMode);
+        await mode.SetModeAsync(WorkspaceDataMode.Cloud);
+        Assert.Equal(WorkspaceDataMode.Local, mode.CurrentMode);
+        Assert.Equal("WorkspaceSelection.LocalSelectedWorkspaceId", mode.GetSelectedWorkspaceSettingKey());
+        Assert.Equal("Cloud", settings.Get("WorkspaceDataMode", ""));
+        Assert.Equal("preserve", settings.Get("CloudWorkspace.KanbanSession", ""));
+
+        var normal = new WorkspaceDataModeService(settings, new ConfigurationBuilder().Build(), CreateEnvironment("Community"));
+        Assert.False(normal.IsLocalOnly);
+        Assert.True(normal.IsCloudMode);
+        await normal.SetModeAsync(WorkspaceDataMode.Local);
+        Assert.False(normal.IsCloudMode);
+        await normal.SetModeAsync(WorkspaceDataMode.Cloud);
+        Assert.True(normal.IsCloudMode);
+    }
+
+    [Fact]
+    public async Task LocalOnlyModeSkipsHealthAuthenticationCallbacksAndApiRequests()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["CloudWorkspace:Enabled"] = "false" }).Build();
+        var mode = new WorkspaceDataModeService(new FakeSettingsService(), config, CreateEnvironment("Community"));
+        var router = new ProtocolActivationRouter(Unused<IBillingCheckoutReturnCoordinator>(),
+            Unused<IExternalAuthReturnCoordinator>(), Unused<IMicrosoftTodoReturnCoordinator>(), mode);
+        router.QueueActivationUri(new Uri("kanban-community://auth/callback"));
+        await router.ProcessPendingAsync();
+        await router.ProcessAppActivatedAsync();
+
+        using var http = new HttpClient(new AuthHeaderHandler(Unused<IApiAccessTokenProvider>(), mode)
+            { InnerHandler = new NoNetworkHandler() });
+        var probe = new BackendAvailabilityService(http, config, mode, Unused<ILoggerService>());
+        Assert.Equal(BackendAvailabilityState.Unavailable, (await probe.CheckAsync()).State);
+        foreach (var anonymous in new[] { false, true })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.invalid/");
+            request.Options.Set(new HttpRequestOptionsKey<bool>("KanbanTasker.Anonymous"), anonymous);
+            await Assert.ThrowsAsync<HttpRequestException>(() => http.SendAsync(request));
+        }
+    }
+
+    [Theory]
+    [InlineData("kanbantasker", "")]
+    [InlineData("kanbantasker-staging", "Staging")]
+    public void RegisteredAppsRetainTheirExistingWorkspaceModeAndAttachmentPolicy(string scheme, string scope)
+    {
+        var settings = new FakeSettingsService();
+        settings.Set("WorkspaceDataMode", "Cloud");
+        var mode = new WorkspaceDataModeService(settings, new ConfigurationBuilder().Build(),
+            new ClientEnvironmentOptions { ProtocolScheme = scheme, SettingsNamespace = scope });
+        Assert.False(mode.IsIndependentInstallation);
+        Assert.False(mode.IsLocalOnly);
+        Assert.True(mode.IsCloudMode);
+    }
+
+    private static T Unused<T>() where T : class => DispatchProxy.Create<T, UnusedService>();
+    public class UnusedService : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+            throw new InvalidOperationException($"Local-only mode unexpectedly invoked {method?.Name}.");
+    }
+
+    private sealed class NoNetworkHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Request reached network transport.");
     }
 
     [Fact]

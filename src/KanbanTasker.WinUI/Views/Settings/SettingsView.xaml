@@ -30,7 +30,7 @@
                     Spacing="8">
             <TextBlock Margin="0,0,0,12" FontSize="24" FontWeight="SemiBold" Text="Settings" />
 
-            <controls:SettingsCard Header="{Binding AccountSettingsHeading}" Description="{Binding AccountSettingsDescription}" ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
+            <controls:SettingsCard Visibility="{Binding ShowOnlineServices, Converter={StaticResource BoolToVisibility}}" Header="{Binding AccountSettingsHeading}" Description="{Binding AccountSettingsDescription}" ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
                 <StackPanel Spacing="6">
                     <TextBlock Text="{Binding AccountSummary.CurrentAccountText}" TextWrapping="Wrap" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding AccountSummary.WorkspaceDataModeStatus}" TextWrapping="Wrap" />
@@ -184,6 +184,7 @@
                     Content="Remove key" />
             </controls:SettingsCard>
 
+            <StackPanel Spacing="8" Visibility="{Binding ShowOnlineServices, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Margin="0,18,0,4" FontWeight="SemiBold" Text="Import &amp; integrations" AutomationProperties.HeadingLevel="Level2" />
             <controls:SettingsCard Header="Microsoft To Do import (Beta)" ContentAlignment="Vertical" HorizontalContentAlignment="Stretch"
                 Description="Bring selected tasks into your Kanban boards. Imported tasks are independent copies, not an ongoing sync.">
@@ -264,6 +265,7 @@
                 </StackPanel>
             </controls:SettingsCard>
 
+            </StackPanel>
             <StackPanel x:Name="DiagnosticsSection" Spacing="8">
             <TextBlock Margin="0,18,0,4" FontWeight="SemiBold" Text="Diagnostics" />
             <controls:SettingsCard x:Name="DiagnosticsCard" Header="Crash reports and logs"
@@ -328,7 +330,7 @@
                         </StackPanel>
                         <TextBlock
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="Personal boards, planning, reminders, and cloud sync."
+                            Text="Personal boards, planning and reminders."
                             TextWrapping="WrapWholeWords" />
                     </StackPanel>
                     <StackPanel
@@ -356,11 +358,11 @@
                 <Button x:Name="WhatsNewButton" Click="WhatsNewButton_Click" Content="View release notes" />
             </controls:SettingsCard>
 
-            <controls:SettingsCard Description="Review planning tools and the difference between local and cloud workspaces." Header="Welcome guide">
+            <controls:SettingsCard Description="Review planning tools and local workspaces." Header="Welcome guide">
                 <Button x:Name="WelcomeGuideButton" Click="WelcomeGuideButton_Click" Content="Show welcome guide" />
             </controls:SettingsCard>
 
-            <controls:SettingsCard x:Name="UpdatesCard" Description="Feedback for this installation." Header="Feedback">
+            <controls:SettingsCard x:Name="UpdatesCard" Visibility="{Binding ShowOnlineServices, Converter={StaticResource BoolToVisibility}}" Description="Feedback for this installation." Header="Feedback">
                 <Grid x:Name="UpdatesGrid" MaxWidth="620" HorizontalAlignment="Stretch" ColumnSpacing="16" RowSpacing="10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

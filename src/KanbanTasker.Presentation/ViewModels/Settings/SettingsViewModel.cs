@@ -104,6 +104,8 @@ namespace KanbanTasker.Presentation.ViewModels
             ? "Microsoft To Do import is a beta Personal-plan integration and requires Microsoft Graph delegated permission Tasks.Read in the app registration"
             : "Microsoft To Do import requires the Tasks.Read delegated permission in the Microsoft Graph app registration.";
 
+        public bool ShowOnlineServices => !_dataModeService.IsLocalOnly;
+
         public bool IsCloudDataMode => _dataModeService.IsCloudMode;
         public bool IsCloudWorkspaceTransitionRunning => _account.IsCloudWorkspaceTransitionRunning;
 
@@ -111,6 +113,7 @@ namespace KanbanTasker.Presentation.ViewModels
         {
             RefreshLocalAiPresentationState();
             RefreshOneDriveModeState();
+            if (!ShowOnlineServices) return;
             await RefreshOneDriveStatusAsync();
             await _account.EnsureInitializedAsync();
             OnPropertyChanged(nameof(ShowWindowsCloudRemindersCard));
@@ -360,7 +363,7 @@ namespace KanbanTasker.Presentation.ViewModels
             OnPropertyChanged(nameof(LocalOpenAiModel));
         }
 
-        public bool ShowLocalOneDriveBackupSection => !_dataModeService.IsCloudMode;
+        public bool ShowLocalOneDriveBackupSection => ShowOnlineServices && !_dataModeService.IsCloudMode;
 
         public bool ShowCloudOneDriveBackupNotice => _dataModeService.IsCloudMode;
 
@@ -420,7 +423,7 @@ namespace KanbanTasker.Presentation.ViewModels
             }
         }
 
-        private bool CanUseOneDrive() => !IsOneDriveBusy && !string.IsNullOrWhiteSpace(_configuration["Graph:ClientId"]);
+        private bool CanUseOneDrive() => ShowOnlineServices && !IsOneDriveBusy && !string.IsNullOrWhiteSpace(_configuration["Graph:ClientId"]);
 
         private bool IsWindowsCloudPushEnabled =>
             _configuration.GetValue("Notifications:CloudPush:Enabled", true)

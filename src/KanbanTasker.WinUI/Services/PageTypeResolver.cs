@@ -10,10 +10,13 @@ using Windows.UI.ApplicationSettings;
 
 namespace KanbanTasker.WinUI.Services
 {
-    public class PageTypeResolver : IPageTypeResolver
+    public class PageTypeResolver(IWorkspaceDataModeService dataModeService) : IPageTypeResolver
     {
         public Type GetPageType(NavigationPageKeys pageKey)
         {
+            if (dataModeService.IsLocalOnly && pageKey is NavigationPageKeys.MicrosoftTodoPage or NavigationPageKeys.AccountPlanPage)
+                return typeof(SettingsView);
+
             switch (pageKey)
             {
                 case NavigationPageKeys.HomePage:

@@ -119,11 +119,25 @@ public sealed class SettingsViewModelLocalAiTests
         Assert.Equal(!serverSignIn, settings.TodoPermissionDescription.Contains("Personal"));
     }
 
-    private static Fixture CreateFixture(WorkspaceDataMode mode, bool hasSavedKey, bool? legacyMigrationEnabled = null, bool serverSignIn = false)
+    [Fact]
+    public async Task LocalOnlySettingsKeepLocalPreferencesWithoutRemoteAccountActions()
+    {
+        var view = CreateFixture(WorkspaceDataMode.Local, hasSavedKey: true, serverSignIn: true, localOnly: true).ViewModel;
+        await view.InitializeAsync();
+        Assert.False(view.ShowOnlineServices);
+        Assert.False(view.ShowWindowsCloudRemindersCard);
+        Assert.False(view.ShowLocalOneDriveBackupSection);
+        Assert.False(view.SignInOneDriveCommand.CanExecute(null));
+        Assert.True(view.CanConfigureLocalAi);
+        Assert.True(view.HasSavedLocalAiKey);
+    }
+
+    private static Fixture CreateFixture(WorkspaceDataMode mode, bool hasSavedKey, bool? legacyMigrationEnabled = null,
+        bool serverSignIn = false, bool localOnly = false)
     {
         var settings = new FakeSettingsService();
         var credentials = new FakeLocalOpenAiCredentialService(hasSavedKey);
-        var dataMode = new FakeWorkspaceDataModeService(mode);
+        var dataMode = new FakeWorkspaceDataModeService(mode) { IsLocalOnly = localOnly };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["LegacyMigration:Enabled"] = legacyMigrationEnabled?.ToString()
@@ -195,6 +209,7 @@ public sealed class SettingsViewModelLocalAiTests
     {
         public event EventHandler? ModeChanged;
 
+        public bool IsLocalOnly { get; init; }
         public WorkspaceDataMode CurrentMode { get; private set; } = mode;
         public bool IsCloudMode => CurrentMode == WorkspaceDataMode.Cloud;
 
