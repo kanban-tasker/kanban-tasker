@@ -2,7 +2,7 @@ using KanbanTasker.Shared.Dto;
 
 namespace KanbanTasker.Application.Billing;
 
-public sealed record CommunityFeatures(bool AiEnabled, bool AttachmentsEnabled, int MaxWorkspaces, long AccountQuotaBytes);
+public sealed record CommunityFeatures(bool AiEnabled, bool AttachmentsEnabled, int MaxWorkspaces, long AccountQuotaBytes, long MaxFileSizeBytes = 0);
 
 public sealed class NullBillingGateway(CommunityFeatures? features = null) : IBillingGateway
 {
@@ -23,7 +23,8 @@ public sealed class NullBillingGateway(CommunityFeatures? features = null) : IBi
             ["max_lists"] = null,
             ["max_list_items"] = null,
             ["attachments.enabled"] = features?.AttachmentsEnabled ?? true,
-            ["attachments.storage_bytes"] = features?.AccountQuotaBytes
+            ["attachments.storage_bytes"] = features is { AccountQuotaBytes: > 0 } ? features.AccountQuotaBytes : null,
+            ["attachments.max_file_size_bytes"] = features?.MaxFileSizeBytes
         });
 
     public bool IsEnabled => false;

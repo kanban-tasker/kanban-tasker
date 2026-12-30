@@ -24,6 +24,19 @@ The Billing service identity selects the product. The API verifies its plans, st
 
 Keep `free` as the fallback. Give recurring paid plans your own stable codes such as `studio_monthly` or `studio_annual` and user-facing names. Supply explicit entitlements including `workspace_access`, caps, attachment policy, AI and integration availability. A plan name, price or return URL grants no access. Configure provider mappings for the correct environment. For independent Kanban purchases use Stripe as the default provider and an active default USD mapping with a positive price. Deploy Billing with checkoutProvider support before enabling checkout. The API requires an explicit product binding and suppresses offers when it cannot verify the Stripe provider and price. Other providers remain available to other Billing products. The independent Windows offer supports monthly and yearly subscriptions. Credit packs and native store purchases require separate provider integration. The official apps keep their own store and catalog settings.
 
+### Configure paid file storage
+
+For example, a plan allowing 512 MiB per account needs both values in its entitlement map.
+
+```json
+{
+  "attachments.enabled": true,
+  "attachments.storage_bytes": 536870912
+}
+```
+
+Use an integer count of bytes. An absent, null, zero or invalid allowance cannot authorize new uploads in `SelfHostedWithBilling`. An operator can reduce this allowance with `Limits__StorageQuotaGB` or disable uploads for the entire installation with `Features__AttachmentsEnabled=false`. Keep existing storage connected for downloads. Check the separate [file and shared installation limits](configuration.md) before migrating existing data.
+
 ## Receive product events
 
 1. Configure a subscriber in Billing for the same product, targeting `https://api.example.org/internal/billing/events`. Use schema version 1 and positive numeric Kanban profile IDs. Supported events are `plan_access.changed`, `subscription.activated`, `subscription.cancel_scheduled` and `ai_credits.granted`.

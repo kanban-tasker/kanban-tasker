@@ -16,6 +16,20 @@ public sealed class AzureBlobAttachmentStorage(IOptions<AttachmentStorageOptions
     private const string AttachmentCorsAllowedHeaders = "content-type,x-ms-blob-type,x-ms-blob-content-type,x-ms-version,x-ms-client-request-id,x-ms-meta-*";
     private const string AttachmentCorsExposedHeaders = "etag,x-ms-request-id,x-ms-version,content-length,content-type";
 
+    internal static void ApplyTransferLimits(AttachmentOptions options)
+    {
+        // Azure Block Blob supports 50,000 committed blocks. Respect the configured
+        // client buffer size instead of growing allocations with an untrusted length.
+        // https://learn.microsoft.com/azure/storage/blobs/scalability-targets
+        const long maxBlocks = 50_000;
+        const long maxPutBlobBytes = 5_000L * 1024 * 1024;
+        var single = options.SingleUploadThresholdBytes > 0 ? options.SingleUploadThresholdBytes : 16L * 1024 * 1024;
+        var block = options.BlockUploadBlockSizeBytes > 0 ? options.BlockUploadBlockSizeBytes : 8 * 1024 * 1024;
+        options.SingleUploadThresholdBytes = Math.Min(single, maxPutBlobBytes);
+        var transportLimit = Math.Max(options.SingleUploadThresholdBytes, maxBlocks * block);
+        options.MaxFileSizeBytes = Math.Min(options.MaxFileSizeBytes, transportLimit);
+    }
+
     private readonly Lazy<BlobStorageContext> storageContext = new(() => CreateStorageContext(options.Value));
     private readonly Lazy<BlobStorageContext> diagnosticContext = new(() => CreateStorageContext(
         options.Value, new BlobClientOptions { Retry = { MaxRetries = 0 } }));

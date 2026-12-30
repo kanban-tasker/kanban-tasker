@@ -100,6 +100,72 @@ public sealed class BillingProductBindingTests
     }
 
     [Fact]
+    public async Task ConnectedAttachmentsRespectOperatorSettingsOnCachedPlansAndAccountGrants()
+    {
+        using var db = new TestDbFactory();
+        using (var ctx = db.CreateDbContext())
+        {
+            ctx.UserProfiles.Add(new UserProfileEntity { Id = 1, SubjectId = "customer" });
+            await ctx.SaveChangesAsync();
+        }
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var grant = new Dictionary<string, object?>
+        {
+            ["workspace_access"] = true, ["max_workspaces"] = 7,
+            ["attachments.enabled"] = true, ["attachments.storage_bytes"] = 100_000_000_000L
+        };
+        var fixture = new CatalogHandler
+        {
+            Entitlements = grant,
+            Offers = new[] { new { planCode = "studio", displayName = "Studio", billingInterval = "month", entitlements = grant } }
+        };
+        using var http = new HttpClient(fixture);
+        async Task AssertPolicy(bool enabled, long? ceiling, long expected)
+        {
+            var gateway = new RemoteBillingGateway(http, Options.Create(new BillingOptions
+            {
+                Enabled = true, BaseUrl = "https://billing.example.invalid", ProductCode = "example_boards",
+                ClientId = "fixture", ClientSecret = "test-only", IndependentAttachments = new(enabled, ceiling)
+            }), memory, NullLogger<RemoteBillingGateway>.Instance, new EfBillingCacheGenerationRepository(db));
+            var entitlements = await gateway.GetEntitlementsAsync("1");
+            Assert.True(entitlements.GetBoolean("workspace_access"));
+            Assert.Equal(7, entitlements.GetNumber("max_workspaces"));
+            var gate = new BillingFeatureGate(gateway);
+            Assert.Equal(new AttachmentStoragePolicy(expected > 0, expected, true), await gate.GetAttachmentStoragePolicyAsync("1"));
+            var plan = Assert.Single(await gateway.GetPlansAsync());
+            Assert.Equal(expected > 0, plan.EffectiveFeatures["attachments.enabled"]);
+            Assert.Equal(expected, plan.EffectiveFeatures["attachments.storage_bytes"]);
+            Assert.Equal(expected, plan.Entitlements!["attachments.storage_bytes"]);
+        }
+        await AssertPolicy(true, null, 100_000_000_000L);
+        fixture.Product = "different"; // Any new provider request now fails the product check.
+        await AssertPolicy(false, null, 0);
+        await AssertPolicy(true, 1_000_000_000L, 1_000_000_000L);
+        await AssertPolicy(true, 120_000_000_000L, 100_000_000_000L);
+        await AssertPolicy(true, null, 100_000_000_000L);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"attachments.enabled\":true}")]
+    [InlineData("{\"attachments.enabled\":false,\"attachments.storage_bytes\":500}")]
+    [InlineData("{\"attachments.enabled\":\"true\",\"attachments.storage_bytes\":500}")]
+    [InlineData("{\"attachments.enabled\":true,\"attachments.storage_bytes\":null}")]
+    [InlineData("{\"attachments.enabled\":true,\"attachments.storage_bytes\":0}")]
+    [InlineData("{\"attachments.enabled\":true,\"attachments.storage_bytes\":-4}")]
+    [InlineData("{\"attachments.enabled\":true,\"attachments.storage_bytes\":1.5}")]
+    [InlineData("{\"attachments.enabled\":true,\"attachments.storage_bytes\":\"500\"}")]
+    [InlineData("{\"attachments.enabled\":true,\"attachments.storage_bytes\":9223372036854775808}")]
+    public void MissingInvalidOrForbiddenConnectedAllowancesNeverGrantUploads(string json)
+    {
+        var features = JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
+        var policy = new IndependentAttachmentPolicy(true, 1024);
+        var result = policy.Apply(new BillingEntitlements("boards", "1", "studio", "active", features));
+        Assert.False(result.GetBoolean("attachments.enabled"));
+        Assert.Equal(0, result.GetLong("attachments.storage_bytes"));
+    }
+
+    [Fact]
     public async Task CrossProductReadsCannotReusePaidCacheOrPublishAMismatch()
     {
         using var db = new TestDbFactory();
@@ -184,6 +250,7 @@ public sealed class BillingProductBindingTests
         public string Product { get; set; } = "example_boards";
         public bool Managed { get; init; }
         public object? Offers { get; init; }
+        public Dictionary<string, object?>? Entitlements { get; init; }
         public string? Provider { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -207,7 +274,7 @@ public sealed class BillingProductBindingTests
                 "/internal/plans" => new { productCode = Product, plans = Offers ?? new[] { new { planCode, displayName = planCode, billingInterval = "month" } } },
                 "/internal/billing-status/1" => new BillingStatus(Product, "1", planCode, "active", null, false, null),
                 "/internal/entitlements/1" => new BillingEntitlements(Product, "1", planCode, "active",
-                    new Dictionary<string, object?> { ["workspace_access"] = true, ["ai_assistant"] = paid }),
+                    Entitlements ?? new Dictionary<string, object?> { ["workspace_access"] = true, ["ai_assistant"] = paid }),
                 "/internal/usage/summary/1" => new { productCode = Product, accountId = "1", remaining = paid ? 5 : 0 },
                 _ => throw new InvalidOperationException("Unexpected request")
             };

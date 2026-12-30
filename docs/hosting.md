@@ -42,7 +42,7 @@ This is a **partial** single-server profile for an installation with a public OI
 }
 ~~~
 
-The [configuration reference](configuration.md) covers direct variables and the [options tables](options.md) list tunable defaults. With Billing disabled, users retain normal workspace rights without plan limits on boards, tasks or lists. Membership and installation quotas still apply.
+The [configuration reference](configuration.md) covers direct variables and the [options tables](options.md) list tunable defaults. With Billing disabled, users retain normal workspace rights without plan limits on boards, tasks or lists. Membership and any configured installation quotas still apply.
 
 ## Package the API
 
@@ -122,6 +122,14 @@ Prepare the required provider migrations outside the one-shot demo, including th
 For real Blob storage, supply a private `Attachments__ConnectionString` or use `Attachments__UseManagedIdentity=true` and an HTTPS `Attachments__AccountUrl`. A nonempty connection string takes priority. An identity needs object access and permission to obtain a user delegation key. Permit only the necessary browser origins in storage CORS. Check an upload, a download, an export and an unsigned request that must fail. Emulator tests cannot verify cloud permissions.
 
 Disk and S3 use sized uploads through the API with short-lived transfer grants. Configure `Installation__ApiOrigin` for direct providers. Keep query strings out of logs, disable caching of transfer URLs and allow sufficient upload size and temporary disk space. The API uses the maximum file size as the single-upload threshold on these two adapters. Test your S3 implementation before relying on it. A previous local rehearsal saw empty reads on SeaweedFS 3.99 and passed with 4.45.
+
+Windows import checks unreserved bytes across batches before moving records. This check does not reserve space. Actual uploads recheck capacity, so concurrent writes can still require you to free space and resume. Upgrade both Windows and the API for the cumulative shared storage check.
+
+The default `SelfHosted` configuration sets no per-file, per-account or installation-wide task attachment quota. Set [independent limits](configuration.md) to protect shared disks or control storage spend. Operators still need to budget for free space, enforce access controls and monitor usage.
+
+- Disk and S3 require a known length that matches the signed grant. The API streams the request into a private temporary file. Allow free space for concurrent transfers. The S3 adapter then sends that file as one object, so your provider's single-object PUT limit applies.
+- Azure Blob and Azurite use direct uploads. Both independent profiles check the [Azure Block Blob transfer limits](https://learn.microsoft.com/azure/storage/blobs/scalability-targets) before reserving space. The default 8 MiB blocks allow 50,000 blocks per file. Larger configured blocks increase client memory use. Test your exact clients and provider before raising them.
+- Reverse proxies, request and grant timeouts, available device memory, disk space and storage services can limit a transfer. Retain the signed length, membership, file-type and hash checks. Test an upload and a fresh download through your public origin. Feedback images and workspace export packages have separate limits.
 
 Active and pending task uploads count against logical quotas. A retry reuses its reservation. Logical deletion can precede physical cleanup. Budget separately for temporary files, feedback, exports and backups. A storage setting change does not move any object. Follow the [migration checklist](recovery.md#changing-providers).
 

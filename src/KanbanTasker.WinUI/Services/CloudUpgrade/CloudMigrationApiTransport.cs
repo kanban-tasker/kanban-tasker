@@ -70,8 +70,12 @@ public sealed class CloudMigrationApiTransport(KanbanApiClient apiClient, IClien
         var available = long.MaxValue;
         foreach (var batch in attachments.Chunk(10000))
         {
-            var capacity = await apiClient.CheckWorkspaceImportAttachmentsAsync(new(batch.Select(item =>
-                new WorkspaceImportAttachmentDto(item.ClientUploadId, item.FileName, item.ContentType, item.SizeBytes, item.Sha256)).ToArray()), cancellationToken, await getOwnedToken(cancellationToken));
+            var request = new WorkspaceImportAttachmentsRequestDto(batch.Select(item =>
+                new WorkspaceImportAttachmentDto(item.ClientUploadId, item.FileName, item.ContentType, item.SizeBytes, item.Sha256)).ToArray())
+            {
+                PriorUnreservedBytes = showHostedPlans ? 0 : additional
+            };
+            var capacity = await apiClient.CheckWorkspaceImportAttachmentsAsync(request, cancellationToken, await getOwnedToken(cancellationToken));
             if (capacity.AdditionalBytes < 0 || capacity.AvailableBytes < 0)
                 throw new InvalidDataException("Cloud attachment capacity could not be verified.");
             additional = checked(additional + capacity.AdditionalBytes);

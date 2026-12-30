@@ -1,9 +1,10 @@
-﻿using System.Diagnostics;
+﻿using KanbanTasker.Shared.Services;
+using System.Diagnostics;
 using System.Net.Http.Headers;
 
 namespace KanbanTasker.Api.Client;
 
-public sealed class AuthHeaderHandler(IApiAccessTokenProvider tokenProvider) : DelegatingHandler
+public sealed class AuthHeaderHandler(IApiAccessTokenProvider tokenProvider, IWorkspaceDataModeService? dataMode = null) : DelegatingHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -39,6 +40,10 @@ public sealed class AuthHeaderHandler(IApiAccessTokenProvider tokenProvider) : D
 
     private async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        // Even anonymous requests must stop before opening a connection in local-only mode.
+        if (dataMode?.IsLocalOnly == true)
+            throw new HttpRequestException("The API is disabled for this local-only installation.");
+
         if (request.Options.TryGetValue(ApiRequestOptions.Anonymous, out var anonymous) && anonymous)
         {
             request.Headers.Authorization = null;

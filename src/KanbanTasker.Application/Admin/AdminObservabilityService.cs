@@ -46,6 +46,12 @@ public sealed partial class AdminObservabilityService(
     public Task<AdminLimitsDto> LimitsAsync(int id, CancellationToken ct) =>
         UserReadAsync("users.limits", id, async () =>
         {
+            if (billing is NullBillingGateway { HasCommunityPolicy: true })
+            {
+                var local = await billing.GetEntitlementsAsync(id.ToString(CultureInfo.InvariantCulture), ct);
+                return new AdminLimitsDto("disabled", local.GetBoolean("attachments.enabled"),
+                    local.GetLong("attachments.storage_bytes"), null, null);
+            }
             if (!billing.IsEnabled)
                 return new AdminLimitsDto("disabled", true, AttachmentStorageLimits.EffectiveLimit(new(true, null, false), attachments.Value), null, null);
             try

@@ -59,12 +59,22 @@ public sealed class AttachmentStorageUsageService(
                 "Attachments are unavailable for this account.");
         }
 
-        if (usage.LimitBytes > 0 && usage.UsedBytes + usage.ReservedBytes + uploadSizeBytes > usage.LimitBytes)
+        // Keep the aggregate representable even when the operator does not set a quota.
+        var limit = usage.LimitBytes > 0 ? usage.LimitBytes : long.MaxValue;
+        if (uploadSizeBytes > limit - usage.UsedBytes - usage.ReservedBytes)
         {
             throw new AttachmentOperationException(
                 "quota_exceeded",
                 "This account has reached its attachment storage limit.");
         }
+    }
+
+    public async Task<bool> HasInstallationCapacityAsync(long additionalBytes, CancellationToken cancellationToken = default)
+    {
+        if (!options.Value.CheckInstallationOnImport || additionalBytes <= 0) return true;
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var allocated = await AttachmentUsageQueries.ReadInstallationBytesAsync(db, cancellationToken);
+        return additionalBytes <= options.Value.InstallationQuotaBytes - allocated;
     }
 
     private async Task<AttachmentMetadataUsage> GetMetadataUsageAsync(
