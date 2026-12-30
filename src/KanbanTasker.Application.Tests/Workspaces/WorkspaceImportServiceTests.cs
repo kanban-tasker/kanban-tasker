@@ -596,6 +596,32 @@ public sealed class WorkspaceImportServiceTests
     }
 
     [Fact]
+    public async Task IndependentImportChecksCumulativeUnreservedBytesBeforeWritingAnyRecords()
+    {
+        await using var fixture = await WorkspaceImportFixture.CreateAsync();
+        var (preflight, _) = fixture.AttachmentPolicy(file: 0, account: 0, installation: 100);
+        var first = await preflight.CheckAsync(new([Preserved(60)]), default);
+        var next = new WorkspaceImportAttachmentsRequestDto([Preserved(40) with { ClientUploadId = "second" }])
+        {
+            PriorUnreservedBytes = first.AdditionalBytes
+        };
+        var accepted = await preflight.CheckAsync(next, default);
+        Assert.Equal(40, accepted.AdditionalBytes); // The client adds this to 60 exactly once.
+        Assert.Equal(AttachmentStorageLimits.MaxTransferBytes, accepted.AvailableBytes);
+        var denied = await Assert.ThrowsAsync<WorkspaceException>(() =>
+            preflight.CheckAsync(next with { PriorUnreservedBytes = 61 }, default));
+        Assert.Equal("workspace_import_storage_unavailable", denied.Code);
+        foreach (var invalid in new[] { -1L, long.MaxValue })
+        {
+            var error = await Assert.ThrowsAsync<WorkspaceException>(() =>
+                preflight.CheckAsync(next with { PriorUnreservedBytes = invalid }, default));
+            Assert.Equal(WorkspaceException.ImportInvalid, error.Code);
+        }
+        var defaults = new WorkspaceImportAttachmentsRequestDto([Preserved(60)]);
+        Assert.DoesNotContain("PriorUnreservedBytes", System.Text.Json.JsonSerializer.Serialize(defaults));
+    }
+
+    [Fact]
     public async Task IndependentImportChecksFileAccountAndFeaturePolicy()
     {
         await using var fixture = await WorkspaceImportFixture.CreateAsync();

@@ -98,7 +98,7 @@ public static class InstallProfile
             o.ApplyIndependentLimits(mb * 1_000_000L, gb * 1_000_000_000L, installationBytes);
             if (provider is "LocalFileSystem" or "S3Compatible")
                 o.SingleUploadThresholdBytes = o.MaxFileSizeBytes; // The API proxy accepts a single streamed PUT.
-            else if (!connected && provider == "AzureBlob")
+            else if (provider == "AzureBlob")
                 AzureBlobAttachmentStorage.ApplyTransferLimits(o);
         });
         return new CommunityFeatures(ai, attachments, max, gb * 1_000_000_000L, mb * 1_000_000L);

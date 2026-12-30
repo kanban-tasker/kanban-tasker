@@ -147,6 +147,31 @@ public sealed class AzureBlobProfileTests
     }
 
     [Theory]
+    [InlineData("SelfHosted")]
+    [InlineData("SelfHostedWithBilling")]
+    public void BothIndependentProfilesRespectAzureBlockLimits(string profile)
+    {
+        var builder = CreateStorageBuilder(profile);
+        builder.Configuration["Attachments:BlockUploadBlockSizeBytes"] = "1024";
+        InstallProfile.Configure(builder);
+        using var services = builder.Services.BuildServiceProvider();
+        var options = services.GetRequiredService<IOptions<AttachmentOptions>>().Value;
+        Assert.Equal(51_200_000L, options.MaxFileSizeBytes);
+    }
+
+    [Fact]
+    public void PrivateTransfersKeepFeedbackSeparateFromTaskLimits()
+    {
+        var tasks = new AttachmentOptions { MaxFileSizeBytes = 1_000_000 };
+        var feedback = new KanbanTasker.Application.Feedback.FeedbackOptions();
+        Assert.Equal(5_242_880L, PrivateTransfers.UploadLimit("feedback/12/34/ab", tasks, feedback));
+        Assert.Equal(1_000_000L, PrivateTransfers.UploadLimit("tasks/feedback/ab", tasks, feedback));
+        tasks.MaxFileSizeBytes = AttachmentStorageLimits.MaxTransferBytes;
+        feedback.Screenshots.MaxImageSizeBytes = 512;
+        Assert.Equal(512L, PrivateTransfers.UploadLimit("feedback/12/34/ab", tasks, feedback));
+    }
+
+    [Theory]
     [InlineData("Managed", 157_286_400, 2_147_483_648, 0)]
     [InlineData("SelfHostedWithBilling", 100_000_000, 25_000_000_000, 25_000_000_000)]
     public void BillingProfilesRetainDefaultFileAndStorageLimits(
