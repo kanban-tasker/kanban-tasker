@@ -39,6 +39,14 @@ In Visual Studio select the WinUI project, **Release**, then **Publish → Creat
 
 Only public client configuration belongs in an application package. Never add server credentials, private signing keys or administrator tokens. Keep backups of the operator's nonsecret configuration under private version control and store private keys separately.
 
+## Keep your own configuration in a separate repository
+
+For multiple machines, a private **configuration repository** can hold your nonsecret settings, public client registrations and example launch profiles. Use a sibling directory outside the application checkout and Docker build context. Choose the [login mode](installation-profiles.md#choosing-a-login-service) before preparing any client configuration.
+
+- **Self-hosting**. Keep separate templates per environment. Copy your Development API settings to the ignored local file above and your Windows settings to the [user settings location](windows.md#connect-to-your-own-server). Refresh those copies when you change the templates. On a server, use external configuration and secret storage. An independent install does not need custom build targets.
+- **Maintaining a separate distribution**. Use the optional pointer below if you also supply the publisher targets. These files are read at build time. The installed app does not need repository access.
+- **Contributing upstream**. Use a clean checkout without local publisher settings. Never include these files, personal registrations or machine paths in a pull request, even from your own fork.
+
 ## Connect an existing publisher profile
 
 1. Use a dedicated clone of reviewed source. Keep the matching, reviewed publisher configuration **outside** that checkout. Do not open untrusted projects with private files, credentials or signing access available. Imported MSBuild targets execute code.
