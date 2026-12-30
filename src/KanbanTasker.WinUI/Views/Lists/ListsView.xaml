@@ -33,19 +33,19 @@
                     Width="5"
                     Height="34"
                     VerticalAlignment="Center"
-                    Background="{x:Bind ColorHex, Converter={StaticResource HexColorToBrushConverter}, Mode=OneWay}"
+                    Background="{x:Bind ColorHex, Converter={StaticResource HexColorToBrushConverter}, Mode=OneTime}"
                     CornerRadius="3" />
                 <StackPanel Grid.Column="1" Spacing="2">
                     <TextBlock
                         FontWeight="SemiBold"
                         MaxLines="1"
-                        Text="{x:Bind Name, Mode=OneWay}"
+                        Text="{x:Bind Name, Mode=OneTime}"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
                         FontSize="12"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         MaxLines="1"
-                        Text="{x:Bind Notes, Mode=OneWay}"
+                        Text="{x:Bind Notes, Mode=OneTime}"
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Grid>
@@ -181,16 +181,16 @@
                                         <Border
                                             MaxWidth="220"
                                             Padding="8,3"
-                                            AutomationProperties.Name="{x:Bind Name, Mode=OneWay}"
-                                            Background="{x:Bind ColorHex, Converter={StaticResource HexColorToBrushConverter}, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
+                                            Background="{x:Bind ColorHex, Converter={StaticResource HexColorToBrushConverter}, Mode=OneTime}"
                                             CornerRadius="12"
-                                            ToolTipService.ToolTip="{x:Bind ToolTipText, Mode=OneWay}"
-                                            Visibility="{x:Bind IsExpansionControl, Converter={StaticResource BooleanToInverseVisibilityConverter}, Mode=OneWay}">
+                                            ToolTipService.ToolTip="{x:Bind ToolTipText, Mode=OneTime}"
+                                            Visibility="{x:Bind IsExpansionControl, Converter={StaticResource BooleanToInverseVisibilityConverter}, Mode=OneTime}">
                                             <TextBlock
                                                 FontSize="11"
-                                                Foreground="{x:Bind ColorHex, Converter={StaticResource HexColorToTextBrushConverter}, Mode=OneWay}"
+                                                Foreground="{x:Bind ColorHex, Converter={StaticResource HexColorToTextBrushConverter}, Mode=OneTime}"
                                                 MaxLines="1"
-                                                Text="{x:Bind Name, Mode=OneWay}"
+                                                Text="{x:Bind Name, Mode=OneTime}"
                                                 TextTrimming="CharacterEllipsis" />
                                         </Border>
                                         <Button
@@ -198,18 +198,18 @@
                                             MinHeight="0"
                                             MaxWidth="220"
                                             Padding="8,3"
-                                            AutomationProperties.Name="{x:Bind ToolTipText, Mode=OneWay}"
-                                            Background="{x:Bind ColorHex, Converter={StaticResource HexColorToBrushConverter}, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind ToolTipText, Mode=OneTime}"
+                                            Background="{x:Bind ColorHex, Converter={StaticResource HexColorToBrushConverter}, Mode=OneTime}"
                                             BorderThickness="0"
-                                            Command="{x:Bind Command, Mode=OneWay}"
+                                            Command="{x:Bind Command, Mode=OneTime}"
                                             CornerRadius="12"
-                                            Foreground="{x:Bind ColorHex, Converter={StaticResource HexColorToTextBrushConverter}, Mode=OneWay}"
-                                            ToolTipService.ToolTip="{x:Bind ToolTipText, Mode=OneWay}"
-                                            Visibility="{x:Bind IsExpansionControl, Converter={StaticResource BooleanToVisibilityConverter}, Mode=OneWay}">
+                                            Foreground="{x:Bind ColorHex, Converter={StaticResource HexColorToTextBrushConverter}, Mode=OneTime}"
+                                            ToolTipService.ToolTip="{x:Bind ToolTipText, Mode=OneTime}"
+                                            Visibility="{x:Bind IsExpansionControl, Converter={StaticResource BooleanToVisibilityConverter}, Mode=OneTime}">
                                             <TextBlock
                                                 FontSize="11"
                                                 MaxLines="1"
-                                                Text="{x:Bind Name, Mode=OneWay}"
+                                                Text="{x:Bind Name, Mode=OneTime}"
                                                 TextTrimming="CharacterEllipsis" />
                                         </Button>
                                     </Grid>
@@ -268,7 +268,7 @@
                         VerticalAlignment="Center"
                         FontSize="16"
                         FontWeight="SemiBold"
-                        Text="{x:Bind Title, Mode=OneWay}" />
+                        Text="{x:Bind Title, Mode=OneTime}" />
                     <InfoBadge VerticalAlignment="Center" Value="{x:Bind Items.Count, Mode=OneWay}" />
                 </StackPanel>
                 <ItemsControl ItemTemplate="{StaticResource ListItemTemplate}" ItemsSource="{x:Bind Items, Mode=OneWay}" />
@@ -500,15 +500,15 @@
                                             <Border
                                                 Margin="0,0,6,6"
                                                 Padding="10,4"
-                                                Background="{x:Bind ColorHex, Mode=OneWay, Converter={StaticResource HexColorToBrushConverter}}"
+                                                Background="{x:Bind ColorHex, Mode=OneTime, Converter={StaticResource HexColorToBrushConverter}}"
                                                 CornerRadius="12">
                                                 <TextBlock
                                                     MaxWidth="220"
                                                     FontSize="12"
-                                                    Foreground="{x:Bind ColorHex, Mode=OneWay, Converter={StaticResource HexColorToTextBrushConverter}}"
-                                                    Text="{x:Bind Name, Mode=OneWay}"
+                                                    Foreground="{x:Bind ColorHex, Mode=OneTime, Converter={StaticResource HexColorToTextBrushConverter}}"
+                                                    Text="{x:Bind Name, Mode=OneTime}"
                                                     TextTrimming="CharacterEllipsis"
-                                                    ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}" />
+                                                    ToolTipService.ToolTip="{x:Bind Name, Mode=OneTime}" />
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>

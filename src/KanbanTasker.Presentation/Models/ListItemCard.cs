@@ -68,6 +68,20 @@ public sealed class ListItemCard : Observable
         private set => SetProperty(ref _areAllTagsShown, value);
     }
 
+    internal bool CanReuseFor(ListItemCard next)
+    {
+        // Catalog colors and relative due labels can change without replacing the paged DTO.
+        if (!ReferenceEquals(Item, next.Item) || DueLabel != next.DueLabel || TagChips.Count != next.TagChips.Count)
+            return false;
+
+        for (var i = 0; i < TagChips.Count; i++)
+        {
+            if (TagChips[i].Name != next.TagChips[i].Name || TagChips[i].ColorHex != next.TagChips[i].ColorHex)
+                return false;
+        }
+        return true;
+    }
+
     public void ToggleTagExpansion()
     {
         if (HiddenTagCount == 0)

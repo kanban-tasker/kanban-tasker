@@ -218,7 +218,11 @@ public sealed partial class ListsViewModel
             var existing = current.Items.FirstOrDefault(item => item.Item.Id == card.Item.Id);
             var oldIndex = existing is null ? -1 : current.Items.IndexOf(existing);
             if (oldIndex >= 0 && oldIndex != index) current.Items.Move(oldIndex, index);
-            if (existing is not null && ReferenceEquals(existing.Item, card.Item)) continue;
+            if (existing is not null)
+            {
+                if (existing.CanReuseFor(card)) continue;
+                if (existing.AreAllTagsShown) card.ToggleTagExpansion();
+            }
             if (index < current.Items.Count) current.Items[index] = card;
             else current.Items.Add(card);
         }
