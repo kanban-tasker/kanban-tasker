@@ -1,4 +1,5 @@
 using KanbanTasker.Api.Attachments;
+using KanbanTasker.Api.Billing;
 using KanbanTasker.Api.Hosting;
 using KanbanTasker.Application.Attachments;
 using KanbanTasker.Application.Billing;
@@ -119,6 +120,30 @@ public sealed class AzureBlobProfileTests
         Assert.Equal(fileBytes == 0 ? 50_000L * 8 * 1024 * 1024 : fileBytes, options.MaxFileSizeBytes);
         // Azure still uses block uploads above its configured threshold.
         Assert.Equal(16 * 1024 * 1024, options.SingleUploadThresholdBytes);
+    }
+
+    [Theory]
+    [InlineData("Managed", true, null)]
+    [InlineData("SelfHosted", true, null)]
+    [InlineData("SelfHostedWithBilling", false, null)]
+    [InlineData("SelfHostedWithBilling", true, null)]
+    [InlineData("SelfHostedWithBilling", true, "3")]
+    public void OnlyConnectedSelfHostingAppliesAnOperatorPolicyToTheCatalog(string profile, bool enabled, string? gb)
+    {
+        var builder = CreateStorageBuilder(profile);
+        builder.Configuration["Features:AttachmentsEnabled"] = enabled.ToString();
+        if (gb != null) builder.Configuration["Limits:StorageQuotaGB"] = gb;
+        InstallProfile.Configure(builder);
+        using var services = builder.Services.BuildServiceProvider();
+        var policy = services.GetRequiredService<IOptions<BillingOptions>>().Value.IndependentAttachments;
+        if (profile != "SelfHostedWithBilling")
+        {
+            Assert.Null(policy);
+            return;
+        }
+        Assert.NotNull(policy);
+        Assert.Equal(enabled, policy.Enabled);
+        Assert.Equal(gb is null ? (long?)null : 3_000_000_000L, policy.AccountCeilingBytes);
     }
 
     [Theory]

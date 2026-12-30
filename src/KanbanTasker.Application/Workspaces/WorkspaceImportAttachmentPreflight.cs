@@ -31,7 +31,8 @@ public sealed class WorkspaceImportAttachmentPreflight(
         // capacity positive only when the independent profile opted out.
         var available = options.Value.UncappedAccount && usage.AttachmentsEnabled
             ? AttachmentStorageLimits.MaxTransferBytes : usage.AvailableBytes;
-        if (additional > available)
+        // Check the shared ceiling without exposing other accounts' storage usage.
+        if (additional > available || !await storageUsage.HasInstallationCapacityAsync(additional, cancellationToken))
             throw new WorkspaceException("workspace_import_storage_unavailable",
                 "The remaining preserved attachments exceed the verified storage allowance or attachments are not included. No further records were uploaded. Free space or restore access, then resume.");
         // Advisory snapshot only: uploads still reserve capacity under the account mutation lock.

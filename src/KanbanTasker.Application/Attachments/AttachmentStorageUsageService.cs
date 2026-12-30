@@ -69,6 +69,14 @@ public sealed class AttachmentStorageUsageService(
         }
     }
 
+    public async Task<bool> HasInstallationCapacityAsync(long additionalBytes, CancellationToken cancellationToken = default)
+    {
+        if (!options.Value.CheckInstallationOnImport || additionalBytes <= 0) return true;
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var allocated = await AttachmentUsageQueries.ReadInstallationBytesAsync(db, cancellationToken);
+        return additionalBytes <= options.Value.InstallationQuotaBytes - allocated;
+    }
+
     private async Task<AttachmentMetadataUsage> GetMetadataUsageAsync(
         int userProfileId,
         CancellationToken cancellationToken)

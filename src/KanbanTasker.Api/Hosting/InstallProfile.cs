@@ -1,4 +1,5 @@
 using KanbanTasker.Api.Attachments;
+using KanbanTasker.Api.Billing;
 using KanbanTasker.Application.Attachments;
 using KanbanTasker.Application.Billing;
 
@@ -85,6 +86,12 @@ public static class InstallProfile
             throw new InvalidOperationException("Set up persistent storage or disable attachments.");
         if (!attachments)
             builder.Services.PostConfigure<KanbanTasker.Application.Feedback.FeedbackOptions>(o => o.Screenshots.Enabled = false);
+        if (connected)
+        {
+            var policy = new IndependentAttachmentPolicy(
+                attachments, config["Limits:StorageQuotaGB"] is null ? null : gb * 1_000_000_000L);
+            builder.Services.PostConfigure<BillingOptions>(o => o.IndependentAttachments = policy);
+        }
         var provider = config["Attachments:Provider"];
         builder.Services.PostConfigure<AttachmentOptions>(o =>
         {

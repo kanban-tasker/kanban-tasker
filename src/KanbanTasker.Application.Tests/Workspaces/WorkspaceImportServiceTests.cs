@@ -584,6 +584,18 @@ public sealed class WorkspaceImportServiceTests
     }
 
     [Fact]
+    public async Task IndependentImportChecksSharedLimitWithoutDisclosingOtherAccountsCapacity()
+    {
+        await using var fixture = await WorkspaceImportFixture.CreateAsync();
+        var (preflight, _) = fixture.AttachmentPolicy(file: 0, account: 200, installation: 100);
+        var admitted = await preflight.CheckAsync(new([Preserved(100)]), default);
+        Assert.Equal(200, admitted.AvailableBytes);
+        var error = await Assert.ThrowsAsync<WorkspaceException>(() => preflight.CheckAsync(
+            new([Preserved(50), Preserved(51) with { ClientUploadId = "second" }]), default));
+        Assert.Equal("workspace_import_storage_unavailable", error.Code);
+    }
+
+    [Fact]
     public async Task IndependentImportChecksFileAccountAndFeaturePolicy()
     {
         await using var fixture = await WorkspaceImportFixture.CreateAsync();
@@ -631,10 +643,10 @@ public sealed class WorkspaceImportServiceTests
         public int UserProfileId { get; }
 
         public (WorkspaceImportAttachmentPreflight, AttachmentStorageUsageService) AttachmentPolicy(
-            long file, long account, bool enabled = true)
+            long file, long account, bool enabled = true, long installation = 0)
         {
             var options = new AttachmentOptions();
-            options.ApplyIndependentLimits(file, account, 0);
+            options.ApplyIndependentLimits(file, account, installation);
             var policy = new BillingFeatureGate(new NullBillingGateway(new(false, enabled, 0, account, file)));
             var storage = new AttachmentStorageUsageService(_factory, policy, Options.Create(options));
             var repository = new KanbanTasker.DataAccess.Repositories.Ef.EfWorkspaceImportRepository(

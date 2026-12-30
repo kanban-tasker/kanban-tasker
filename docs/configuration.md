@@ -35,15 +35,17 @@ These settings are read directly or affect the meaning of the [option defaults](
 | `ConnectionStrings__SqlServer` | — | SQL Server connection string when selected. |
 | `Database__MigrationsAssembly` | Selected provider project | Override only when shipping a compatible migration assembly. |
 | `Database__EnsureCreated` | false | Disposable schema creation only. Keep false for migrations and upgrades. |
-| `Features__AttachmentsEnabled` | true | Requires persistent storage. False also disables independent feedback screenshots. |
+| `Features__AttachmentsEnabled` | true | Requires persistent storage. False prevents new task uploads in both self-hosted profiles, even on paid plans, and disables independent feedback screenshots. Keep the storage provider configured to serve existing files. |
 | `Features__AiEnabled` | false | Requires `OpenAI__ApiKey`. See [Operator-funded Kora](#operator-funded-kora). |
 | `Features__McpEnabled` | false | Independent permission to enable MCP. Also configure `Mcp__Enabled`, OAuth and its storage. |
 | `Limits__MaxWorkspaces` | 0 | Active owned workspaces. Zero is unlimited in the independent no-Billing policy. |
 | `Limits__MaxAttachmentSizeMB` | 0 in SelfHosted, 100 in SelfHostedWithBilling | Whole decimal MB per task attachment. SelfHostedWithBilling accepts 1–1000. Replaces `Attachments__MaxFileSizeBytes` in both self-hosted profiles. |
-| `Limits__StorageQuotaGB` | 0 in SelfHosted, 25 in SelfHostedWithBilling | Whole decimal GB per account. With Billing, the plan's explicit byte limit takes precedence. Replaces `Attachments__AccountQuotaBytes` in both self-hosted profiles. |
+| `Limits__StorageQuotaGB` | 0 in SelfHosted, 25 in SelfHostedWithBilling | Whole decimal GB per account. With Billing, an explicit setting caps the plan's allowance. When omitted, the plan controls the account quota and 25 GB sets the default shared limit. Replaces `Attachments__AccountQuotaBytes` in both self-hosted profiles. |
 | `Limits__InstallationAttachmentBytes` | 0 in SelfHosted, storage quota × 1,000,000,000 in SelfHostedWithBilling | Whole bytes shared across accounts. Replaces `Attachments__InstallationQuotaBytes` in both self-hosted profiles. |
 
 In `SelfHosted`, omit any of these three settings or set it to zero for no application quota at that level. Each positive value applies independently. For example, `Limits__InstallationAttachmentBytes=50000000000` limits all active and pending task files to a combined 50 GB without imposing a separate per-account or per-file quota. Older generated settings explicitly set 100 MB and 25 GB. Remove those keys to adopt the new defaults. Set all three limits explicitly to keep a previous shared ceiling.
+
+In `SelfHostedWithBilling`, the account must have both `attachments.enabled=true` and a positive integer `attachments.storage_bytes`. Missing, zero, negative or malformed allowances prevent new uploads. Existing files remain readable with workspace access. Import preflight checks the current batch against the account and shared limits. Each new upload checks again before reserving space because another account can use the remaining capacity in the meantime.
 
 `SelfHostedWithBilling` requires positive values for all three limits and retains its existing defaults. `Managed` uses its own storage configuration and Billing policy. Check [transport constraints](hosting.md#attachments-and-exports) before accepting large files.
 

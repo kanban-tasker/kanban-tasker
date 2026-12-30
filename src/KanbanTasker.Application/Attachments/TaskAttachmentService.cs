@@ -140,9 +140,7 @@ public sealed class TaskAttachmentService(
                     cancellationToken);
             else if (!db.Database.IsSqlite())
                 throw new InvalidOperationException("No storage quota transaction policy for this database.");
-            var allocated = await db.Attachments
-                .Where(x => x.DeletedAt == null && (x.UploadStatus == ActiveStatus || x.UploadStatus == PendingStatus))
-                .SumAsync(x => x.SizeBytes, cancellationToken);
+            var allocated = await AttachmentUsageQueries.ReadInstallationBytesAsync(db, cancellationToken);
             if (request.SizeBytes > installationQuota - allocated)
                 throw new AttachmentOperationException("quota_exceeded", "This server has reached its attachment storage limit.");
         }

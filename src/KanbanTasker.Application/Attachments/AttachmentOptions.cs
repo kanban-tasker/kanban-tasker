@@ -6,6 +6,7 @@ public sealed class AttachmentOptions
     // Keep this out of the configuration binder and retain legacy fallbacks for
     // managed hosts and local clients that have no independent profile.
     internal bool UncappedAccount { get; private set; }
+    internal bool CheckInstallationOnImport { get; private set; }
 
     public void ApplyIndependentLimits(long fileBytes, long accountBytes, long installationBytes)
     {
@@ -13,6 +14,7 @@ public sealed class AttachmentOptions
         AccountQuotaBytes = accountBytes;
         InstallationQuotaBytes = installationBytes;
         UncappedAccount = accountBytes == 0;
+        CheckInstallationOnImport = installationBytes > 0;
     }
 
     public long MaxFileSizeBytes { get; set; } = 150L * 1024 * 1024;
