@@ -4,6 +4,10 @@ The [MIT license](LICENSE.txt) covers original project code. Third-party softwar
 
 Windows SDKs and system symbols have their own terms. Obtain them through supported installers. The example runs PostgreSQL and Keycloak and optionally Azurite. Review the selected images before redistribution.
 
+Windows packages include the Microsoft.Identity.Client.NativeInterop broker runtime and WebView2 components. Keep the NativeInterop license, the WebView2 license and its upstream notices from [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) with any copies. Review the resolved package versions again before distribution.
+
+The API uses unmodified WebPush 1.0.12. Its [corresponding source](https://github.com/web-push-libs/web-push-csharp/tree/7559742239db3ef5c65aeaac4cbc224a0214acc6) is available under MPL 2.0. The license text and the separate notices for BouncyCastle.Cryptography and [Portable.BouncyCastle](https://github.com/onovotny/bc-csharp/blob/7330878834b967b177519b05b771d34a4a172e53/License.html) are included in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+
 ## Earlier Windows code
 
 Parts of the Windows views, converters and shared presentation code build on KanbanBoardUWP. Its [original MIT notice](THIRD_PARTY_LICENSES.txt) applies to those portions. Keep it with source copies and binary distributions.
@@ -62,6 +66,7 @@ This table covers direct declarations, tests and build inputs. The [license and 
 | `Microsoft.Identity.Client` | 4.84.2 | Project | MIT |
 | `Microsoft.Identity.Client.Broker` | 4.84.2 | Project | MIT |
 | `Microsoft.Identity.Client.Extensions.Msal` | 4.84.2 | Project | MIT |
+| `Microsoft.Identity.Client.NativeInterop` | 0.20.8 | Project | MIT |
 | `Microsoft.Identity.Web` | 4.16.1 | Project | MIT |
 | `Microsoft.Kiota.Abstractions` | 2.0.0 | Project | MIT |
 | `Microsoft.ML.Tokenizers` | 2.0.0 | Project | MIT |
@@ -69,7 +74,7 @@ This table covers direct declarations, tests and build inputs. The [license and 
 | `Microsoft.NET.Test.Sdk` | 18.0.0 | Test | MIT |
 | `Microsoft.OpenApi` | 2.9.0 | Project | MIT |
 | `Microsoft.Windows.SDK.BuildTools` | 10.0.28000.1839 | Project | [Package terms](https://aka.ms/WinSDKLicenseURL) |
-| `Microsoft.WindowsAppSDK` | 2.0.1 | Project | Package license file |
+| `Microsoft.WindowsAppSDK` | 2.4.0 | Project | Package license file |
 | `ModelContextProtocol.AspNetCore` | 2.3.0 | Project | Apache-2.0 |
 | `NLog` | 6.1.3 | Project | BSD-3-Clause |
 | `NLog.Web.AspNetCore` | 6.1.3 | Project | BSD-3-Clause |
@@ -95,7 +100,7 @@ This table covers direct declarations, tests and build inputs. The [license and 
 | `System.Security.Cryptography.Pkcs` | 10.0.13 | Project | MIT |
 | `System.Security.Cryptography.Pkcs` | 9.0.21 | Project | MIT |
 | `System.Security.Cryptography.Xml` | 10.0.13 | Project | MIT |
-| `WebPush` | 1.0.12 | Project | [Package terms](https://github.com/web-push-libs/web-push-csharp/blob/master/LICENSE) |
+| `WebPush` | 1.0.12 | Project | [MPL-2.0 and source](https://github.com/web-push-libs/web-push-csharp/tree/7559742239db3ef5c65aeaac4cbc224a0214acc6) |
 | `coverlet.collector` | 6.0.4 | Test | MIT |
 | `xunit` | 2.9.3 | Test | Apache-2.0 |
 | `xunit.runner.visualstudio` | 3.1.5 | Test | Apache-2.0 |
