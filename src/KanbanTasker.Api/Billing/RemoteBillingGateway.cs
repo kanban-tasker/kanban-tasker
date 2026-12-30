@@ -75,7 +75,7 @@ public sealed partial class RemoteBillingGateway(
             return [];
         }
 
-        return await GetCachedSingleFlightAsync<IReadOnlyList<BillingPlan>>(
+        var plans = await GetCachedSingleFlightAsync<IReadOnlyList<BillingPlan>>(
             CachePrefix + "billing-plans",
             _options.PlanCacheTtl,
             async () =>
@@ -85,6 +85,7 @@ public sealed partial class RemoteBillingGateway(
                 return payload.Plans.Select(NormalizePlan).ToList();
             },
             cancellationToken);
+        return _options.IndependentAttachments is { } policy ? plans.Select(policy.Apply).ToArray() : plans;
     }
 
     public async Task<BillingStatus> GetStatusAsync(string accountId, CancellationToken cancellationToken = default)
@@ -137,7 +138,7 @@ public sealed partial class RemoteBillingGateway(
             return await new NullBillingGateway().GetEntitlementsAsync(accountId, cancellationToken);
         }
 
-        return await ReadAccountAsync(
+        var access = await ReadAccountAsync(
             accountId, EntitlementsCacheKey(accountId),
             _options.EntitlementCacheTtl,
             async authentication =>
@@ -151,6 +152,7 @@ public sealed partial class RemoteBillingGateway(
                 return NormalizeEntitlements(entitlements, _options.Catalog);
             },
             cancellationToken, forceRefresh, CachePrefix + $"billing-usage-summary:{accountId}:");
+        return _options.IndependentAttachments?.Apply(access) ?? access;
     }
 
     public async Task<BillingCheckoutResponse> CreateCheckoutSessionAsync(

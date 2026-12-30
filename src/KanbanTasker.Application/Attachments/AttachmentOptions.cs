@@ -2,6 +2,21 @@ namespace KanbanTasker.Application.Attachments;
 
 public sealed class AttachmentOptions
 {
+    // A validated self-hosted policy may explicitly opt out of account quotas.
+    // Keep this out of the configuration binder and retain legacy fallbacks for
+    // managed hosts and local clients that have no independent profile.
+    internal bool UncappedAccount { get; private set; }
+    internal bool CheckInstallationOnImport { get; private set; }
+
+    public void ApplyIndependentLimits(long fileBytes, long accountBytes, long installationBytes)
+    {
+        MaxFileSizeBytes = fileBytes == 0 ? AttachmentStorageLimits.MaxTransferBytes : fileBytes;
+        AccountQuotaBytes = accountBytes;
+        InstallationQuotaBytes = installationBytes;
+        UncappedAccount = accountBytes == 0;
+        CheckInstallationOnImport = installationBytes > 0;
+    }
+
     public long MaxFileSizeBytes { get; set; } = 150L * 1024 * 1024;
 
     public long SingleUploadThresholdBytes { get; set; } = 16L * 1024 * 1024;

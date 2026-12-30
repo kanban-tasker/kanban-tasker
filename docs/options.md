@@ -349,7 +349,7 @@ Storage backend and direct Blob transfers. Explicitly choose a provider when ind
 
 ### Attachments limits
 
-File and quota policy. Independent profiles override MaxFileSizeBytes, AccountQuotaBytes and InstallationQuotaBytes from Limits. [Source](../src/KanbanTasker.Application/Attachments/AttachmentOptions.cs)
+File and quota policy. Both self-hosted profiles override MaxFileSizeBytes, AccountQuotaBytes and InstallationQuotaBytes from [Limits](configuration.md). SelfHosted defaults to no operator quotas. The values below are the initial options before profile configuration. [Source](../src/KanbanTasker.Application/Attachments/AttachmentOptions.cs)
 
 | Environment variable | Type | Initial value |
 | --- | --- | --- |

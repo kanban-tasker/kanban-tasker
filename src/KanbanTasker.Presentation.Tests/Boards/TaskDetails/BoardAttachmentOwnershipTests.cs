@@ -221,6 +221,25 @@ public sealed partial class BoardViewModelStepTests
         Assert.Single(Directory.GetFiles(files.Root, "*", SearchOption.AllDirectories), path => path != files.Source);
     }
 
+    [Theory]
+    [InlineData(false, 150, true)]
+    [InlineData(false, 151, false)]
+    [InlineData(true, 151, true)]
+    public void AttachmentSelectionUsesTheServerPolicyForIndependentInstallations(bool independent, int mebibytes, bool allowed)
+    {
+        using var files = new AttachmentTestFiles();
+        // Set the logical length only. Selecting a draft attachment must not read it into memory.
+        using (var stream = File.OpenWrite(files.Source)) stream.SetLength(mebibytes * 1024L * 1024);
+        var mode = CreateProxy<IWorkspaceDataModeService>(m => m.Name == "get_IsIndependentInstallation" && independent);
+        var model = AttachmentModel(CreateProxy<ITaskServices>(), mode, files.Root);
+        model.CurrentTask = new(new TaskDto { Id = 0, Title = "Draft" });
+        model.AddAttachmentFromFile(files.Source);
+        if (allowed)
+            Assert.Equal(mebibytes * 1024L * 1024, Assert.Single(model.CurrentTaskAttachments).SizeBytes);
+        else
+            Assert.Contains("150 MB", model.AttachmentStatus);
+    }
+
     private static BoardViewModel AttachmentModel(ITaskServices tasks, IWorkspaceDataModeService? mode, string root)
     {
         var paths = CreateProxy<ILocalDataPathService>(_ => root);

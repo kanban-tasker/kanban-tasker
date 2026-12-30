@@ -4,6 +4,7 @@ public sealed class BillingOptions
 {
     public bool Enabled { get; set; }
     public CatalogPolicy? Catalog { get; set; }
+    internal IndependentAttachmentPolicy? IndependentAttachments { get; set; }
     public string? ProductCode { get; set; }
 
     // Only Managed can have a catalog policy. Its product is never operator-selectable.

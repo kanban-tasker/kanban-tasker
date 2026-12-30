@@ -14,4 +14,6 @@ public interface IAttachmentStorageUsageService
         string accountId,
         long uploadSizeBytes,
         CancellationToken cancellationToken = default);
+
+    Task<bool> HasInstallationCapacityAsync(long additionalBytes, CancellationToken cancellationToken = default);
 }

@@ -294,7 +294,6 @@ if (useDisk)
     builder.Services.AddSingleton<DiskStorage>();
     builder.Services.AddSingleton<IAttachmentStorage>(sp => sp.GetRequiredService<DiskStorage>());
     builder.Services.AddSingleton<IWorkspaceExportArtifactStorage>(sp => sp.GetRequiredService<DiskStorage>());
-    builder.Services.PostConfigure<AttachmentOptions>(o => o.SingleUploadThresholdBytes = o.MaxFileSizeBytes);
 }
 else
 {

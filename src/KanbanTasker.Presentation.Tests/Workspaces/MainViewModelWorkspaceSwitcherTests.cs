@@ -122,6 +122,30 @@ public sealed partial class MainViewModelWorkspaceSwitcherTests
         Assert.Equal(expectedDescription, viewModel.WorkspaceSwitcherDescription);
     }
 
+    [Fact]
+    public void LocalOnlyHidesAccountNavigationWithoutChangingRegularLocalMode()
+    {
+        var workspace = Workspace(1, "Workshop", string.Empty);
+        var selection = new FakeWorkspaceSelectionService(workspace) { SelectedWorkspace = workspace };
+        var local = new MainViewModel(new FakeNavigationService(), new FakeBackendAvailabilityService(false), selection,
+            dataMode: new LocalOnlyMode());
+
+        Assert.False(local.ShowAccountNavigation);
+        Assert.Equal("Local workspaces", local.WorkspaceSwitcherHeading);
+        Assert.Equal("Stored on this device.", local.WorkspaceSwitcherDescription);
+        Assert.True(CreateViewModel(selection, isCloudMode: false).ShowAccountNavigation);
+    }
+
+    private sealed class LocalOnlyMode : IWorkspaceDataModeService
+    {
+        public event EventHandler? ModeChanged { add { } remove { } }
+        public bool IsLocalOnly => true;
+        public WorkspaceDataMode CurrentMode => WorkspaceDataMode.Local;
+        public bool IsCloudMode => false;
+        public Task SetModeAsync(WorkspaceDataMode mode) => throw new InvalidOperationException();
+        public string GetSelectedWorkspaceSettingKey() => throw new InvalidOperationException();
+    }
+
     private static MainViewModel CreateViewModel(
         FakeWorkspaceSelectionService service,
         bool isCloudMode = true) =>

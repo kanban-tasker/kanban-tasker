@@ -53,7 +53,8 @@ namespace KanbanTasker.Presentation.ViewModels
             INavigationService navigationService,
             IBackendAvailabilityService backendAvailabilityService,
             IWorkspaceSelectionService workspaceSelectionService,
-            IBackendSessionService? backendSession = null)
+            IBackendSessionService? backendSession = null,
+            IWorkspaceDataModeService? dataMode = null)
         {
             //this.boardViewModelFactory = boardViewModelFactory;
             //this.dataProvider = dataProvider;
@@ -61,6 +62,7 @@ namespace KanbanTasker.Presentation.ViewModels
             this._backendAvailabilityService = backendAvailabilityService;
             this._workspaceSelectionService = workspaceSelectionService;
             _backendSession = backendSession;
+            ShowAccountNavigation = dataMode?.IsLocalOnly != true;
             InitializeSwitcherPaging();
             //this._appNotificationService = appNotificationService;
             //this._dialogService = dialogService;
@@ -121,7 +123,11 @@ namespace KanbanTasker.Presentation.ViewModels
             ? "Cloud workspaces"
             : "Local workspaces";
 
-        public string WorkspaceSwitcherDescription => !_backendAvailabilityService.IsCloudMode
+        public bool ShowAccountNavigation { get; }
+
+        public string WorkspaceSwitcherDescription => !ShowAccountNavigation
+            ? "Stored on this device."
+            : !_backendAvailabilityService.IsCloudMode
             ? "Stored on this device. Cloud plan limits do not apply."
             : _backendSession?.UsesServerSignIn == true
                 ? "Stored on your server and subject to its limits."

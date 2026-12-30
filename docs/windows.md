@@ -24,11 +24,30 @@ The [independent manifest](../src/KanbanTasker.WinUI/Package.appxmanifest) uses 
 
 Choose Local mode. Create a board, a task and a step. Close the app completely and reopen it with the API unavailable. The same task should remain editable. Close the app before backing up its complete data directory, including SQLite journals and attachment files.
 
+## Run only on this device
+
+The independent Windows app normally lets you choose between SQLite and a server. To remove account setup entirely, close the app and create the following file **outside your checkout**. This also works before first launch. If the file already exists, merge the setting into it instead of replacing other preferences.
+
+~~~powershell
+$folder = Join-Path $env:LOCALAPPDATA 'KanbanTaskerCommunity'
+New-Item -ItemType Directory -Path $folder -Force | Out-Null
+$settings = Join-Path $folder 'appsettings.Local.json'
+if (!(Test-Path -LiteralPath $settings)) {
+    New-Item -ItemType File -Path $settings -Value '{"CloudWorkspace":{"Enabled":false}}' | Out-Null
+}
+~~~
+
+Launch the independent app. Boards, lists, tasks, steps, attachments and local reminders use this device. No API, identity provider, server health check or Billing service is required. The app hides Account, sign-in, plans, server feedback, Microsoft To Do and OneDrive setup. Server callbacks are ignored. Optional local Kora can still send requests to its AI provider when you choose to use it with your own key.
+
+Switching this setting does not copy a cloud workspace to SQLite. To keep an offline copy of cloud work, save it locally and verify it before disabling server access. The local-only profile uses separate preferences and leaves existing server sessions and pending checkout returns in their original scope. Your local SQLite file and attachments stay in place. Remove the setting or set it to `true` and restart to return to the original configuration. Managed packages do not read this override.
+
 ## Connect to your own server
 
 [ServiceConfiguration](../src/KanbanTasker.WinUI/Services/ServiceConfiguration.cs) loads [the packaged settings](../src/KanbanTasker.WinUI/Configuration/appsettings.json) followed by `KanbanTaskerCommunity/appsettings.Local.json` under the running app's local application data directory. Windows may redirect the packaged app's writes under its package's `LocalCache/Local`. Check where `kanban-tasker.db` was created. Put the optional override alongside it and restart the app. The client configuration builder reads JSON files, so API environment variables and User Secrets do not configure this app.
 
 The independent client scopes its saved session, workspace choices, migration state and pending checkout returns by the API origin and sign-in mode. Switching origins or moving from an older installation without a known OpenID Connect origin requires a fresh sign-in. Returning to a previously configured origin can restore its own session if still valid. The local SQLite database, attachments and backup folders stay in place. Keep different operators on different API origins.
+
+When connected, your server decides which attachments and file sizes it accepts. An independent installation does not assume the hosted upload limit. Server and reverse proxy limits still apply. If your server has no storage quota, the Windows client shows used space without a percentage bar.
 
 With Billing disabled the Account page retains access refresh, workspace management and storage information. Plans and credit controls stay hidden. A prior payment return is held for the same user and session until the server confirms checkout support again. A return link alone cannot change access. The API operator can [enable Kora](configuration.md#operator-funded-kora) without distributing a key to clients.
 
@@ -63,7 +82,7 @@ Use colon-separated names below as nested JSON objects. These are public client 
 | `ConnectionStrings:SqlServer` | Legacy alternate path in service registration. Unsupported by the independent build's startup validation. |
 | `LegacyMigration:Enabled` | true. Controls legacy import availability. Test with a copy of the source database. |
 | `WorkspaceDataModeDefault` | `Local` when no selection is stored. |
-| `CloudWorkspace:Enabled` | true. Controls Cloud workspace UI. |
+| `CloudWorkspace:Enabled` | `true` by default. Set `false` for [local-only use](#run-only-on-this-device). Backend and sign-in settings are unnecessary in that mode. |
 | `CloudWorkspace:ShowBackendDiagnostics` | false. Optional availability diagnostics when the server is unreachable. |
 | `Backend:BaseUrl` | `http://127.0.0.1:51470`. Use HTTPS off loopback. |
 | `Backend:UseHttpsForLocalApi` | false. Local URL handling for HTTPS development. Check the selected origin and certificate. |

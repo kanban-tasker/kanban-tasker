@@ -1,4 +1,5 @@
 using KanbanTasker.Application.Attachments;
+using KanbanTasker.Application.Feedback;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 
@@ -13,15 +14,21 @@ public static class PrivateTransfers
             ? "attachment; filename=\"kanban-workspace.zip\""
             : "attachment";
 
+    // The key comes from the protected upload grant, never the client filename.
+    internal static long UploadLimit(string key, AttachmentOptions tasks, FeedbackOptions feedback) =>
+        key.StartsWith("feedback/", StringComparison.Ordinal)
+            ? feedback.Screenshots.MaxImageSizeBytes : tasks.MaxFileSizeBytes;
+
     public static void MapPrivateTransfers(this WebApplication app)
     {
         // As with Azure SAS, issuance requires the normal workspace or feedback authorization.
         // Redemption requires a short-lived, operation-specific grant. Never trust a filename in the request.
-        app.MapPut("/transfers", async (HttpContext context, DiskStorage storage, IOptions<AttachmentOptions> options, CancellationToken ct) =>
+        app.MapPut("/transfers", async (HttpContext context, DiskStorage storage, IOptions<AttachmentOptions> options,
+            IOptions<FeedbackOptions> feedback, CancellationToken ct) =>
         {
             var grant = storage.ReadGrant(context.Request.Query["grant"]);
             if (grant?.Length is not long length) return Results.StatusCode(403);
-            if (length < 0 || length > options.Value.MaxFileSizeBytes || context.Request.ContentLength != length)
+            if (length < 0 || length > UploadLimit(grant.Key, options.Value, feedback.Value) || context.Request.ContentLength != length)
                 return Results.BadRequest();
             var limit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
             if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = length;

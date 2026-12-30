@@ -12,6 +12,11 @@ public interface IWorkspaceDataModeService
 
     bool IsCloudMode { get; }
 
+    // The current selection can be Local even when switching to a server is allowed.
+    bool IsLocalOnly => false;
+
+    bool IsIndependentInstallation => false;
+
     Task SetModeAsync(WorkspaceDataMode mode);
 
     string GetSelectedWorkspaceSettingKey();

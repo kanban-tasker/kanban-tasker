@@ -27,11 +27,21 @@ public sealed class WorkspaceImportAttachmentPreflight(
         var usage = await storageUsage.GetUsageAsync(profileId, profileId.ToString(), cancellationToken);
         if (requiresNewUpload && !usage.AttachmentsEnabled)
             throw new BillingFeatureDeniedException("attachments.enabled", "Attachments are not included in the current cloud access. Restore access before resuming the preserved move.");
-        if (additional > usage.AvailableBytes)
+        // Older import clients compare totals across batches. Keep their wire
+        // capacity positive only when the independent profile opted out.
+        var available = options.Value.UncappedAccount && usage.AttachmentsEnabled
+            ? AttachmentStorageLimits.MaxTransferBytes : usage.AvailableBytes;
+        // Check the shared ceiling without exposing other accounts' storage usage.
+        // Each response reports only this batch's newly counted bytes. The shared
+        // capacity check must also include earlier batches still awaiting upload.
+        if (request.PriorUnreservedBytes < 0 || request.PriorUnreservedBytes > long.MaxValue - additional)
+            throw Invalid();
+        if (additional > available || !await storageUsage.HasInstallationCapacityAsync(
+                additional + request.PriorUnreservedBytes, cancellationToken))
             throw new WorkspaceException("workspace_import_storage_unavailable",
                 "The remaining preserved attachments exceed the verified storage allowance or attachments are not included. No further records were uploaded. Free space or restore access, then resume.");
         // Advisory snapshot only: uploads still reserve capacity under the account mutation lock.
-        return new(additional, usage.AvailableBytes);
+        return new(additional, available);
     }
 
     private void Validate(WorkspaceImportAttachmentsRequestDto request)
@@ -65,7 +75,8 @@ public sealed class WorkspaceImportAttachmentPreflight(
             var matches = groups[item.ClientUploadId].ToArray();
             if (matches.Length == 0)
             {
-                total = checked(total + item.SizeBytes);
+                if (item.SizeBytes > long.MaxValue - total) throw Invalid();
+                total += item.SizeBytes;
                 requiresNewUpload = true; // Even a new zero-byte file requires attachment access.
                 continue;
             }

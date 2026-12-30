@@ -327,7 +327,8 @@
                 <Border HorizontalAlignment="Stretch" Padding="14" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
                     <StackPanel Spacing="8">
                         <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding BillingStorageSummary}" TextWrapping="WrapWholeWords" />
-                        <ProgressBar Maximum="100" Value="{Binding BillingStoragePercent}" />
+                        <ProgressBar Maximum="100" Value="{Binding BillingStoragePercent}"
+                            Visibility="{Binding ShowStoragePercentage, Converter={StaticResource BoolToVisibility}}" />
                         <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding BillingStorageDetail}" TextWrapping="WrapWholeWords" />
                     </StackPanel>
                 </Border>
@@ -734,7 +735,8 @@
                 <Border HorizontalAlignment="Stretch" Padding="14" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
                     <StackPanel Spacing="8">
                         <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding BillingStorageSummary}" TextWrapping="WrapWholeWords" />
-                        <ProgressBar Maximum="100" Value="{Binding BillingStoragePercent}" />
+                        <ProgressBar Maximum="100" Value="{Binding BillingStoragePercent}"
+                            Visibility="{Binding ShowStoragePercentage, Converter={StaticResource BoolToVisibility}}" />
                         <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding BillingStorageDetail}" TextWrapping="WrapWholeWords" />
                     </StackPanel>
                 </Border>

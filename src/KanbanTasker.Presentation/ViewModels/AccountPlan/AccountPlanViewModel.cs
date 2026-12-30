@@ -486,6 +486,9 @@ namespace KanbanTasker.Presentation.ViewModels
             private set => SetProperty(ref _billingStoragePercent, value);
         }
 
+        public bool ShowStoragePercentage => ShowBillingStorageMeter &&
+            (UsesHostedSignIn || _currentBillingSnapshot.State != ClientBillingState.CloudOpen ||
+                _currentBillingSnapshot.StorageUsage?.LimitBytes != 0);
         public bool ShowWorkspaceStorage => ShowBillingStorageMeter && ShowCloudOpenBillingCard;
         public bool ShowUsageStorage => ShowBillingStorageMeter && ShowCommerce;
 
@@ -504,6 +507,7 @@ namespace KanbanTasker.Presentation.ViewModels
                 if (!SetProperty(ref _showBillingStorageMeter, value)) return;
                 OnPropertyChanged(nameof(ShowWorkspaceStorage));
                 OnPropertyChanged(nameof(ShowUsageStorage));
+                OnPropertyChanged(nameof(ShowStoragePercentage));
             }
         }
 
@@ -1242,6 +1246,7 @@ namespace KanbanTasker.Presentation.ViewModels
 
         public Task InitializeAsync(bool forceBillingRefresh = true)
         {
+            if (_dataModeService.IsLocalOnly) return Task.CompletedTask;
             CaptureUiContextAndApplyDeferredInvalidation();
             if (_initialization is { IsCompleted: false }) return _initialization;
             if (IsBillingBusy) return Task.CompletedTask;
@@ -3620,6 +3625,7 @@ namespace KanbanTasker.Presentation.ViewModels
 
         private void ApplyStorageUsage(AttachmentStorageUsageDto? usage)
         {
+            // A disabled Billing installation can report usage without a storage quota.
             if (usage is null)
             {
                 ShowBillingStorageMeter = false;
@@ -3630,6 +3636,7 @@ namespace KanbanTasker.Presentation.ViewModels
             }
 
             ShowBillingStorageMeter = true;
+            OnPropertyChanged(nameof(ShowStoragePercentage));
             BillingStoragePercent = usage.PercentUsed;
             if (!usage.AttachmentsEnabled)
             {
@@ -3640,6 +3647,14 @@ namespace KanbanTasker.Presentation.ViewModels
             }
 
             var totalUsed = usage.UsedBytes + usage.ReservedBytes;
+            if (!ShowStoragePercentage)
+            {
+                BillingStorageSummary = $"{FormatBytes(totalUsed)} used";
+                BillingStorageDetail = "No storage quota is configured on this server.";
+                BillingStoragePercent = 0;
+                return;
+            }
+
             BillingStorageSummary = $"{FormatBytes(totalUsed)} of {FormatBytes(usage.LimitBytes)} used";
             BillingStorageDetail = usage.ReservedBytes > 0
                 ? $"{FormatBytes(usage.UsedBytes)} stored, {FormatBytes(usage.ReservedBytes)} pending uploads."

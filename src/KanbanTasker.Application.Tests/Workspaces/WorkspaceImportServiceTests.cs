@@ -1,3 +1,4 @@
+using KanbanTasker.Application.Attachments;
 using KanbanTasker.Application.Billing;
 using KanbanTasker.Application.Identity;
 using KanbanTasker.Application.Workspaces;
@@ -7,6 +8,7 @@ using KanbanTasker.Shared.Dto;
 using KanbanTasker.Shared.Models.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace KanbanTasker.Application.Tests.Workspaces;
@@ -561,6 +563,88 @@ public sealed class WorkspaceImportServiceTests
         Assert.Equal(2, await db.WorkspaceImportReceipts.CountAsync());
     }
 
+    [Fact]
+    public async Task UncappedAttachmentsPreserveLargeImportsWithoutAPlanQuota()
+    {
+        await using var fixture = await WorkspaceImportFixture.CreateAsync();
+        var (preflight, storage) = fixture.AttachmentPolicy(file: 0, account: 0);
+        const long size = 160L * 1024 * 1024;
+        var usage = await storage.GetUsageAsync(fixture.UserProfileId, "local");
+        Assert.True(usage.AttachmentsEnabled);
+        Assert.Equal(0, usage.LimitBytes);
+        Assert.Equal(0, usage.PercentUsed);
+        await storage.EnsureUploadAllowedAsync(fixture.UserProfileId, "local", size);
+        var result = await preflight.CheckAsync(new([Preserved(size)]), default);
+        Assert.Equal(size, result.AdditionalBytes);
+        Assert.Equal(AttachmentStorageLimits.MaxTransferBytes, result.AvailableBytes);
+        var oversized = Enumerable.Range(0, 1025)
+            .Select(i => Preserved(AttachmentStorageLimits.MaxTransferBytes) with { ClientUploadId = $"test-{i}" }).ToArray();
+        var error = await Assert.ThrowsAsync<WorkspaceException>(() => preflight.CheckAsync(new(oversized), default));
+        Assert.Equal(WorkspaceException.ImportInvalid, error.Code);
+    }
+
+    [Fact]
+    public async Task IndependentImportChecksSharedLimitWithoutDisclosingOtherAccountsCapacity()
+    {
+        await using var fixture = await WorkspaceImportFixture.CreateAsync();
+        var (preflight, _) = fixture.AttachmentPolicy(file: 0, account: 200, installation: 100);
+        var admitted = await preflight.CheckAsync(new([Preserved(100)]), default);
+        Assert.Equal(200, admitted.AvailableBytes);
+        var error = await Assert.ThrowsAsync<WorkspaceException>(() => preflight.CheckAsync(
+            new([Preserved(50), Preserved(51) with { ClientUploadId = "second" }]), default));
+        Assert.Equal("workspace_import_storage_unavailable", error.Code);
+    }
+
+    [Fact]
+    public async Task IndependentImportChecksCumulativeUnreservedBytesBeforeWritingAnyRecords()
+    {
+        await using var fixture = await WorkspaceImportFixture.CreateAsync();
+        var (preflight, _) = fixture.AttachmentPolicy(file: 0, account: 0, installation: 100);
+        var first = await preflight.CheckAsync(new([Preserved(60)]), default);
+        var next = new WorkspaceImportAttachmentsRequestDto([Preserved(40) with { ClientUploadId = "second" }])
+        {
+            PriorUnreservedBytes = first.AdditionalBytes
+        };
+        var accepted = await preflight.CheckAsync(next, default);
+        Assert.Equal(40, accepted.AdditionalBytes); // The client adds this to 60 exactly once.
+        Assert.Equal(AttachmentStorageLimits.MaxTransferBytes, accepted.AvailableBytes);
+        var denied = await Assert.ThrowsAsync<WorkspaceException>(() =>
+            preflight.CheckAsync(next with { PriorUnreservedBytes = 61 }, default));
+        Assert.Equal("workspace_import_storage_unavailable", denied.Code);
+        foreach (var invalid in new[] { -1L, long.MaxValue })
+        {
+            var error = await Assert.ThrowsAsync<WorkspaceException>(() =>
+                preflight.CheckAsync(next with { PriorUnreservedBytes = invalid }, default));
+            Assert.Equal(WorkspaceException.ImportInvalid, error.Code);
+        }
+        var defaults = new WorkspaceImportAttachmentsRequestDto([Preserved(60)]);
+        Assert.DoesNotContain("PriorUnreservedBytes", System.Text.Json.JsonSerializer.Serialize(defaults));
+    }
+
+    [Fact]
+    public async Task IndependentImportChecksFileAccountAndFeaturePolicy()
+    {
+        await using var fixture = await WorkspaceImportFixture.CreateAsync();
+        var (file, _) = fixture.AttachmentPolicy(file: 100, account: 0);
+        await file.CheckAsync(new([Preserved(100)]), default);
+        await Assert.ThrowsAsync<WorkspaceException>(() => file.CheckAsync(new([Preserved(101)]), default));
+
+        var (account, storage) = fixture.AttachmentPolicy(file: 0, account: 200);
+        await storage.EnsureUploadAllowedAsync(fixture.UserProfileId, "local", 200);
+        var failure = await Assert.ThrowsAsync<AttachmentOperationException>(() =>
+            storage.EnsureUploadAllowedAsync(fixture.UserProfileId, "local", 201));
+        Assert.Equal("quota_exceeded", failure.Code);
+        await Assert.ThrowsAsync<WorkspaceException>(() => account.CheckAsync(new([Preserved(201)]), default));
+
+        var (disabled, denied) = fixture.AttachmentPolicy(file: 0, account: 0, enabled: false);
+        await Assert.ThrowsAsync<BillingFeatureDeniedException>(() => disabled.CheckAsync(new([Preserved(0)]), default));
+        await Assert.ThrowsAsync<AttachmentOperationException>(() =>
+            denied.EnsureUploadAllowedAsync(fixture.UserProfileId, "local", 0));
+    }
+
+    private static WorkspaceImportAttachmentDto Preserved(long size) =>
+        new("test-upload", "preserved.bin", "application/octet-stream", size, new string('a', 64));
+
     private sealed class WorkspaceImportFixture : IAsyncDisposable
     {
         private readonly SqliteConnection _connection;
@@ -583,6 +667,19 @@ public sealed class WorkspaceImportServiceTests
         public int EmptyWorkspaceId { get; }
 
         public int UserProfileId { get; }
+
+        public (WorkspaceImportAttachmentPreflight, AttachmentStorageUsageService) AttachmentPolicy(
+            long file, long account, bool enabled = true, long installation = 0)
+        {
+            var options = new AttachmentOptions();
+            options.ApplyIndependentLimits(file, account, installation);
+            var policy = new BillingFeatureGate(new NullBillingGateway(new(false, enabled, 0, account, file)));
+            var storage = new AttachmentStorageUsageService(_factory, policy, Options.Create(options));
+            var repository = new KanbanTasker.DataAccess.Repositories.Ef.EfWorkspaceImportRepository(
+                _factory, new KanbanTasker.DataAccess.Repositories.Ef.PostgresWorkspaceImportBatchWriter());
+            return (new WorkspaceImportAttachmentPreflight(repository, new FixedCurrentUserAccessor(_currentUser),
+                storage, Options.Create(options)), storage);
+        }
 
         public WorkspaceImportService CreateSubject(IBillingFeatureGate billingFeatureGate, CurrentUser? currentUser = null) =>
             new(new KanbanTasker.DataAccess.Repositories.Ef.EfWorkspaceImportRepository(_factory, new KanbanTasker.DataAccess.Repositories.Ef.PostgresWorkspaceImportBatchWriter()), new FixedCurrentUserAccessor(currentUser ?? _currentUser), billingFeatureGate);

@@ -585,6 +585,10 @@ namespace KanbanTasker.Presentation.ViewModels
         public bool CanSubmitActivity => CanPostActivity && !IsActivityBusy;
         public bool IsEditingActivity => _editingActivityEntry != null;
         public string ActivitySubmitText => IsEditingActivity ? "Save update" : "Post update";
+        // Independent servers enforce their own upload limits when creating the upload session.
+        private bool ExceedsAttachmentLimit(long bytes) =>
+            _dataModeService?.IsIndependentInstallation != true && bytes > MaxAttachmentSizeBytes;
+
         private const long MaxAttachmentSizeBytes = 150L * 1024 * 1024;
         private const string MaxAttachmentSizeLabel = "150 MB";
         public IReadOnlyList<KanbanTagChip> CurrentTaskTagChips =>
@@ -1769,7 +1773,7 @@ namespace KanbanTasker.Presentation.ViewModels
             }
 
             var sourceInfo = new FileInfo(sourcePath);
-            if (sourceInfo.Length > MaxAttachmentSizeBytes)
+            if (ExceedsAttachmentLimit(sourceInfo.Length))
             {
                 AddFailedAttachmentUpload(sourceInfo, $"{sourceInfo.Name} is larger than the {MaxAttachmentSizeLabel} attachment limit.");
                 AttachmentStatus = $"{sourceInfo.Name} is larger than the {MaxAttachmentSizeLabel} attachment limit.";
@@ -1842,7 +1846,7 @@ namespace KanbanTasker.Presentation.ViewModels
             }
 
             var sourceInfo = new FileInfo(upload.SourcePath);
-            if (sourceInfo.Length > MaxAttachmentSizeBytes)
+            if (ExceedsAttachmentLimit(sourceInfo.Length))
             {
                 upload.Status = "failed";
                 upload.ErrorMessage = $"{sourceInfo.Name} is larger than the {MaxAttachmentSizeLabel} attachment limit.";

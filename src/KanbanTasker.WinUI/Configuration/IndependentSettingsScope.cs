@@ -10,6 +10,9 @@ internal static class IndependentSettingsScope
     // issuer and must not be imported. The local SQLite file and backups stay put.
     internal static string GetProviderScope(IConfiguration config)
     {
+        // Keep dormant server sessions and checkout state in their original scope.
+        if (!config.GetValue("CloudWorkspace:Enabled", true)) return "LocalOnly::";
+
         var mode = config["Authentication:Mode"] ?? "Oidc";
         var microsoft = config.GetValue<bool>("Authentication:Microsoft:Enabled");
         var google = config.GetValue<bool>("Authentication:Google:Enabled");

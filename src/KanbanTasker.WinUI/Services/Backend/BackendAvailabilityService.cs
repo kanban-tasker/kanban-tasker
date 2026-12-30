@@ -19,6 +19,8 @@ public sealed class BackendAvailabilityService(
 
     public async Task<BackendAvailabilitySnapshot> CheckAsync(CancellationToken cancellationToken = default)
     {
+        if (dataModeService.IsLocalOnly)
+            return new BackendAvailabilitySnapshot(BackendAvailabilityState.Unavailable, string.Empty, "Local-only installation.");
         var backendUrl = BackendAddressResolver.Resolve(
             configuration["Backend:BaseUrl"],
             configuration.GetValue("Backend:UseHttpsForLocalApi", false));
