@@ -11,6 +11,20 @@ For everyday development, open [the Windows project](../src/KanbanTasker.WinUI/K
 
 `Managed` is an operator deployment profile with required Billing and provider authentication. Selecting Release in a new clone **does not** turn on a hosted account. Debug, Staging and Release are build configurations. They are separate from the hosting choice.
 
+## One-time setup
+
+**No configuration script is required.** Pick the smallest setup that matches your goal. A private distribution profile is optional. Forking the project, connecting to your own server, and using independent Billing all work without one.
+
+| Where to run | What to set on this machine | How to check |
+| --- | --- | --- |
+| Windows with local tasks | Open the WinUI project. To hide connection choices, follow [Local only](windows.md#run-only-on-this-device). | Launch with the API stopped and create a local task. |
+| Windows with your API | Put your public API and web origins in the independent client's [external override](windows.md#connect-to-your-own-server). Leave the checked-in client JSON alone. | Restart and check which provider and workspace you see. A new API origin can require a new sign-in. |
+| API for independent Development | Use the [local demo](../README.md#container-quick-start) or the [server example](hosting.md#example-settings). For a source run in Development, put nonsecret overrides in `src/KanbanTasker.Api/appsettings.Local.json`. Supply private inputs via the API project's User Secrets or the process environment. | Restart and check readiness. Confirm that unauthenticated requests for workspaces are refused. |
+| Independent deployment | Supply the settings from the [hosting guide](hosting.md) outside the image. Configure [Billing](independent-billing.md) only if you run it. | Confirm your own URLs, callbacks and database. Test login, sign-out and a task save. Check which plan controls are visible. |
+| Existing publisher distribution | Use the [trusted checkout](#connect-an-existing-publisher-profile) below only when the publisher supplies the matching targets. | Verify package identity, selected server and protocol before running or archiving. |
+
+For independent API development, the local JSON overrides the standard settings. User Secrets and then environment variables have higher priority. Clear stale shell and launch-profile overrides if the app appears to ignore a file. See [load order](configuration.md#load-order-and-notation). The Windows client reads its own JSON. It does not inherit the API's secrets.
+
 ## Configure an independent installation
 
 Use the [configuration reference](configuration.md) for authentication, attachments, Kora, region checks and database settings. Development reads a local API configuration file, then .NET User Secrets and environment variables. Keep the User Secrets ID from your actual project. User Secrets live outside Git and require a separate backup. Use service credentials only on the server.
@@ -23,6 +37,40 @@ For an independent release, set your own identity, artwork and protocol. Keep th
 
 In Visual Studio select the WinUI project, **Release**, then **Publish → Create App Packages**. Select the intended Store association and architectures. Review the generated package identity, publisher, version, protocol and packaged settings before submission. Preserve the identity for upgrades. Test with an isolated Windows account before installing a build that could replace a working package.
 
-A publisher may opt in once per trusted worktree with the ignored `src/KanbanTasker.Local.props`. Its `KanbanWindowsProfile` folder supplies `Publisher.targets` and `Libraries.targets`, and `KanbanApiProfile` supplies the API's `Publisher.targets`. MSBuild imports these during a normal IDE build. Only use files from a trusted operator. MSBuild imports can execute build logic. Keep a separate checkout for untrusted contributions. Use a clean checkout to return to independent mode.
-
 Only public client configuration belongs in an application package. Never add server credentials, private signing keys or administrator tokens. Keep backups of the operator's nonsecret configuration under private version control and store private keys separately.
+
+## Connect an existing publisher profile
+
+1. Use a dedicated clone of reviewed source. Keep the matching, reviewed publisher configuration **outside** that checkout. Do not open untrusted projects with private files, credentials or signing access available. Imported MSBuild targets execute code.
+2. Close Visual Studio. Copy the publisher's pointer template to `src/KanbanTasker.Local.props` in this checkout. If the external folder is called `private-profiles` and sits beside the repository, an equivalent example is below. Both properties are required, even for a desktop build.
+
+~~~xml
+<Project>
+  <PropertyGroup>
+    <KanbanWindowsProfile>$(MSBuildThisFileDirectory)..\..\private-profiles\windows</KanbanWindowsProfile>
+    <KanbanApiProfile>$(MSBuildThisFileDirectory)..\..\private-profiles\api</KanbanApiProfile>
+  </PropertyGroup>
+</Project>
+~~~
+
+3. Check that the Windows folder has `Publisher.targets` and `Libraries.targets` and the API folder has `Publisher.targets`. The two paths are relative to the directory containing the pointer. The publisher must also provide the identities, resources and settings referenced by those files. Creating empty targets will not produce a valid distribution.
+4. For a publisher API run, copy only approved local launch profiles into the ignored `src/KanbanTasker.Api/Properties/launchSettings.json`. Keep the API in Development with isolated data and local Billing. Use its own Development credentials. The workstation profile blocks a hosted API publish.
+5. Reopen the project and build normally. Check the package manifest and selected environment settings before deployment. A debug build can share an installed Store identity. Use an isolated Windows account to avoid replacing a real installation.
+
+Switching Git branches leaves ignored files in place. To return to independent development, use a clean clone without the pointer or launch overrides. Use a separate installation identity for an independent distribution.
+
+## Before you push
+
+From the repository root, run these optional Git checks. They do not configure the app.
+
+~~~sh
+git check-ignore -v src/KanbanTasker.Local.props src/KanbanTasker.Api/appsettings.Local.json src/KanbanTasker.Api/Properties/launchSettings.json
+git ls-files -- src/KanbanTasker.Local.props src/KanbanTasker.Api/appsettings.Local.json src/KanbanTasker.Api/Properties/launchSettings.json
+git status --short
+git diff --cached --name-only
+git diff --name-only upstream/develop...HEAD
+~~~
+
+The first command should show an ignore rule for each override. The second should print nothing. Replace `upstream/develop` with the actual PR base if your remote has another name. Review the staged changes and every commit since the base. Use fictional domains and blank credentials in examples. Exclude local settings, certificates, keys, Store association files, databases, generated packages and real user data from pushes, logs, screenshots and pull requests. This applies to a personal fork too.
+
+Git ignore rules do not protect a tracked file. Avoid `git add -f` for local overrides. To unstage a new file without deleting it, run `git restore --staged -- <path>`. If a secret has already been shared, revoke or rotate it and follow the [security policy](../SECURITY.md).

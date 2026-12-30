@@ -1,6 +1,6 @@
 # Configuration reference
 
-[Choose a build and configuration](build-profiles.md)
+[Choose a build and configuration](build-profiles.md) · [One-time setup](build-profiles.md#one-time-setup) · [Check a contribution](build-profiles.md#before-you-push)
 
 | What you are configuring | Where to look |
 | --- | --- |

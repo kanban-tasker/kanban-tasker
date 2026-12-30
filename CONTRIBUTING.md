@@ -4,6 +4,10 @@ The [official icons and logos](ARTWORK.md) have their own terms. Keep this notic
 
 Start with the [local setup](README.md). Work from the current development revision and keep the change focused. For a fix, include a regression test that fails on the previous behavior. For a UI change, include a fictional example and check keyboard access and text scaling.
 
+## Keep your installation out of the pull request
+
+Follow [one-time setup and pre-push checks](docs/build-profiles.md#one-time-setup). Use a separate, unconfigured checkout to review contributions. Do not send operator configuration, local overrides, Store association files or signing material upstream, even when contributing from your own fork.
+
 ## Local checks
 
 Use .NET 10 for the API and tests. Building the desktop client requires Windows, the Windows SDK and Windows App SDK tooling. The local Compose example uses Linux containers, PostgreSQL 18, and a disposable identity provider.

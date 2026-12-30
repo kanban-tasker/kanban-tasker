@@ -54,6 +54,10 @@ flowchart LR
 
 Choose the identity provider, storage, data protection keys and database before creating permanent accounts. Changing an origin or connection string does not move identities or files. Follow the [deployment checklist](docs/hosting.md) for a persistent installation.
 
+## Local settings and forks
+
+Start with [one-time configuration](docs/build-profiles.md#one-time-setup). A personal installation does not need a publisher checkout. Keep local URLs, tenant settings and credentials outside tracked files, including in your fork. [Check your changes before opening a pull request](docs/build-profiles.md#before-you-push).
+
 ## Forks and branding
 
 Local builds include the official Kanban Tasker icons. You can clone, fork, test and contribute with them in place. Before distributing your own app or offering your own service, choose a distinct name and replace the official artwork. The [artwork terms](ARTWORK.md) list the files to replace. You may describe your project as “based on Kanban Tasker.”
