@@ -61,7 +61,7 @@ public sealed class ScopedSettingsServiceTests
         }).Build();
 
         Assert.Equal("LocalOnly::", IndependentSettingsScope.GetProviderScope(config));
-        var mode = new WorkspaceDataModeService(settings, config, CreateEnvironment("Community"));
+        var mode = new WorkspaceDataModeService(settings, config, IndependentEnvironment());
         Assert.True(mode.IsLocalOnly && mode.IsIndependentInstallation);
         Assert.Equal(WorkspaceDataMode.Local, mode.CurrentMode);
         await mode.SetModeAsync(WorkspaceDataMode.Cloud);
@@ -70,7 +70,7 @@ public sealed class ScopedSettingsServiceTests
         Assert.Equal("Cloud", settings.Get("WorkspaceDataMode", ""));
         Assert.Equal("preserve", settings.Get("CloudWorkspace.KanbanSession", ""));
 
-        var normal = new WorkspaceDataModeService(settings, new ConfigurationBuilder().Build(), CreateEnvironment("Community"));
+        var normal = new WorkspaceDataModeService(settings, new ConfigurationBuilder().Build(), IndependentEnvironment());
         Assert.False(normal.IsLocalOnly);
         Assert.True(normal.IsCloudMode);
         await normal.SetModeAsync(WorkspaceDataMode.Local);
@@ -84,7 +84,7 @@ public sealed class ScopedSettingsServiceTests
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["CloudWorkspace:Enabled"] = "false" }).Build();
-        var mode = new WorkspaceDataModeService(new FakeSettingsService(), config, CreateEnvironment("Community"));
+        var mode = new WorkspaceDataModeService(new FakeSettingsService(), config, IndependentEnvironment());
         var router = new ProtocolActivationRouter(Unused<IBillingCheckoutReturnCoordinator>(),
             Unused<IExternalAuthReturnCoordinator>(), Unused<IMicrosoftTodoReturnCoordinator>(), mode);
         router.QueueActivationUri(new Uri("kanban-community://auth/callback"));
@@ -168,6 +168,12 @@ public sealed class ScopedSettingsServiceTests
 
         Assert.Equal("Local", inner.Get("CloudWorkspace.Mode", string.Empty));
     }
+
+    private static ClientEnvironmentOptions IndependentEnvironment() => new()
+    {
+        ProtocolScheme = "kanban-community",
+        SettingsNamespace = "Community"
+    };
 
     private static ClientEnvironmentOptions CreateEnvironment(string settingsNamespace) => new()
     {
