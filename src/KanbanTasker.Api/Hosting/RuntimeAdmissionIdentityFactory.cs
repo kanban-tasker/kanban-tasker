@@ -103,7 +103,7 @@ public static class RuntimeAdmissionIdentityFactory
             _ => throw new InvalidOperationException("Unsupported legacy identity cache endpoint.")
         }).Order(StringComparer.Ordinal).ToArray();
         return new(endpoints, options.DefaultDatabase ?? 0, options.Ssl,
-            options.ServiceName, configuration["Authentication:TokenCache:RedisInstanceName"] ?? "KanbanTaskerCommunity:");
+            options.ServiceName, configuration["Authentication:TokenCache:RedisInstanceName"] ?? PackageDefaults.DataFolder + ":");
     }
 
     private static T Require<T>(IConfiguration configuration, string section, string environment) where T : RedisConnectionOptions

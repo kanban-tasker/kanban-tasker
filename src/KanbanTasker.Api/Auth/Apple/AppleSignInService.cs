@@ -511,8 +511,8 @@ public sealed partial class AppleSignInService(
             returnUrl,
             allowedEntries,
             [
-                "kanban-community://auth/apple",
-                "kanban-community://auth/apple-link"
+                PackageDefaults.Scheme + "://auth/apple",
+                PackageDefaults.Scheme + "://auth/apple-link"
             ]);
         return allowed ? returnUrl : fallback;
     }

@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Opt in per checkout. Merely cloning another project never selects a publisher. -->
+  <Import Project="../KanbanTasker.Local.props" Condition="Exists('../KanbanTasker.Local.props')" />
   <PropertyGroup>
+    <_PublisherSelected Condition="Exists('../KanbanTasker.Local.props')">true</_PublisherSelected>
+    <_PublisherSelected Condition="'$(_PublisherSelected)' == ''">false</_PublisherSelected>
+    <HasPackageAndPublishMenuAddedByProject>true</HasPackageAndPublishMenuAddedByProject>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
@@ -17,15 +22,15 @@
   <ItemGroup>
     <PackageReference Include="Sentry" Version="7.0.0" />
     <ProjectReference Include="..\KanbanTasker.Diagnostics\KanbanTasker.Diagnostics.csproj" />
-    <EmbeddedResource Include="Assets\ReleaseNotes.json" LogicalName="KanbanTasker.WinUI.ReleaseNotes.json" />
-    <AppxManifest Include="Package.appxmanifest" />
+    <EmbeddedResource Condition="'$(_PublisherSelected)' != 'true'" Include="Assets\ReleaseNotes.json" LogicalName="KanbanTasker.WinUI.ReleaseNotes.json" />
+    <AppxManifest Condition="'$(_PublisherSelected)' != 'true'" Include="Package.appxmanifest" />
     <Content Include="..\..\LICENSE.txt;..\..\THIRD_PARTY_NOTICES.md;..\..\THIRD_PARTY_LICENSES.txt"
              Link="Notices\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\*.png" />
-    <Content Include="Assets\SystemTray.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Condition="'$(_PublisherSelected)' != 'true'" Include="Assets\*.png" />
+    <Content Condition="'$(_PublisherSelected)' != 'true'" Include="Assets\SystemTray.ico" CopyToOutputDirectory="PreserveNewest" />
     <None Remove="Configuration\appsettings.Local.json" />
     <Manifest Include="$(ApplicationManifest)" />
-    <None Update="Configuration\appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Condition="'$(_PublisherSelected)' != 'true'" Update="Configuration\appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -61,4 +66,15 @@
     <ProjectReference Include="..\KanbanTasker.AI.Abstractions\KanbanTasker.AI.Abstractions.csproj" />
     <ProjectReference Include="..\KanbanTasker.AI.OpenAI\KanbanTasker.AI.OpenAI.csproj" />
   </ItemGroup>
-  </Project>
+  <ItemGroup>
+    <ProjectCapability Include="Msix" />
+    <None Remove="../KanbanTasker.Local.props" />
+  </ItemGroup>
+  <Import Project="$(KanbanWindowsProfile)\Publisher.targets"
+          Condition="'$(_PublisherSelected)' == 'true' And '$(KanbanWindowsProfile)' != '' And Exists('$(KanbanWindowsProfile)\Publisher.targets')" />
+  <Target Name="CheckDesktopPublisher" BeforeTargets="PrepareForBuild;Publish;GenerateAppxPackage"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(_PublisherSelected)' == 'true' And '$(KanbanPublisherLoaded)' != 'true'"
+           Text="The local publisher profile was selected but is missing. Check ../KanbanTasker.Local.props or use a separate independent checkout." />
+  </Target>
+</Project>

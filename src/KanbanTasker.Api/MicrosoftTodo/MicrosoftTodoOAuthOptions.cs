@@ -13,8 +13,8 @@ public sealed class MicrosoftTodoOAuthOptions
         "http://localhost:5174/microsoft-todo",
         "http://localhost:5175/microsoft-todo",
         "https://localhost:5173/microsoft-todo",
-        "kanban-community://microsoft-todo",
-        "kanban-community://microsoft-todo/connect"
+        PackageDefaults.Scheme + "://microsoft-todo",
+        PackageDefaults.Scheme + "://microsoft-todo/connect"
     ];
     public string[] AllowedReturnUrlPrefixes { get; set; } = [];
 }

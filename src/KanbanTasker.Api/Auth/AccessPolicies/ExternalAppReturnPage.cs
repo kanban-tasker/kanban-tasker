@@ -59,7 +59,7 @@ internal static class ExternalAppReturnPage
     private static bool IsExactReturnTarget(Uri target, string allowed)
     {
         if (!Uri.TryCreate(allowed, UriKind.Absolute, out var expected) ||
-            expected.Scheme is not ("kanban-community" or "kanban-community-staging" or "kanban-community-local-acceptance") ||
+            expected.Scheme is not (PackageDefaults.Scheme or PackageDefaults.Staging or PackageDefaults.Acceptance) ||
             !string.IsNullOrEmpty(expected.Query) ||
             !string.IsNullOrEmpty(expected.Fragment) ||
             !string.IsNullOrEmpty(target.Fragment))

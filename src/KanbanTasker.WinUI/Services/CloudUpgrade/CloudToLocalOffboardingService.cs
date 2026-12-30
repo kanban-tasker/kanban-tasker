@@ -545,7 +545,7 @@ public sealed class CloudToLocalOffboardingService(
 
     private string ResolveSqlitePath()
     {
-        var connectionString = configuration.GetConnectionString("SQLite") ?? "Data Source=%LOCALAPPDATA%\\KanbanTaskerCommunity\\kanban-tasker.db";
+        var connectionString = configuration.GetConnectionString("SQLite") ?? $"Data Source=%LOCALAPPDATA%\\{PackageDefaults.DataFolder}\\kanban-tasker.db";
         var expanded = Environment.ExpandEnvironmentVariables(connectionString);
         return new SqliteConnectionStringBuilder(expanded).DataSource;
     }

@@ -5,7 +5,7 @@ public sealed class BillingCheckoutReturnOptions
     public const string SectionName = "BillingCheckoutReturn";
 
     internal string? TrustedScheme { get; set; }
-    public string ProtocolScheme { get; set; } = "kanban-community";
+    public string ProtocolScheme { get; set; } = PackageDefaults.Scheme;
 }
 
 public static class BillingCheckoutReturnEnvironmentPolicy
@@ -17,9 +17,9 @@ public static class BillingCheckoutReturnEnvironmentPolicy
     private static readonly IReadOnlyDictionary<string, string> RequiredProtocolSchemes =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Development"] = "kanban-community",
-            ["Staging"] = "kanban-community-staging",
-            ["Production"] = "kanban-community"
+            ["Development"] = PackageDefaults.Scheme,
+            ["Staging"] = PackageDefaults.Staging,
+            ["Production"] = PackageDefaults.Scheme
         };
 
     public static bool IsAllowed(string environmentName, BillingCheckoutReturnOptions options, string? trustedScheme = null)
@@ -36,7 +36,7 @@ public static class BillingCheckoutReturnEnvironmentPolicy
             return false;
         }
 
-        if (options.ProtocolScheme == "kanban-community-local-acceptance")
+        if (options.ProtocolScheme == PackageDefaults.Acceptance)
         {
             return environmentName.Equals("Development", StringComparison.OrdinalIgnoreCase);
         }
@@ -51,9 +51,9 @@ public static class BillingCheckoutReturnLink
     private static readonly HashSet<string> SupportedProtocolSchemes =
         new(StringComparer.Ordinal)
         {
-            "kanban-community",
-            "kanban-community-staging",
-            "kanban-community-local-acceptance"
+            PackageDefaults.Scheme,
+            PackageDefaults.Staging,
+            PackageDefaults.Acceptance
         };
 
     public static string Create(
