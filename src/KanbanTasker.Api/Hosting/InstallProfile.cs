@@ -7,6 +7,28 @@ namespace KanbanTasker.Api.Hosting;
 
 public static class InstallProfile
 {
+    internal static void ConfigureLocalStoreGoogle(IConfiguration config)
+    {
+        // A local store rehearsal uses a separate Google registration. Never send the
+        // normal Development broker credential with the rehearsal client ID.
+        if (config.GetValue<bool>("Publisher:PlayLocal"))
+        {
+            var client = config["Publisher:PlayLocalGoogleClientId"];
+            var parties = config.GetSection("Publisher:PlayLocalGoogleParties").Get<string[]>();
+            if (string.IsNullOrWhiteSpace(client) || parties is not { Length: 2 } ||
+                parties.Any(string.IsNullOrWhiteSpace) || parties.Append(client).Distinct(StringComparer.Ordinal).Count() != 3 ||
+                config.GetSection("Authentication:Google:AllowedAuthorizedPartyClientIds")
+                    .GetChildren().Any(item => item.Key is not ("0" or "1")))
+                throw new InvalidOperationException("Choose the complete local store Google profile.");
+
+            config["Authentication:Google:Enabled"] = "true";
+            config["Authentication:Google:ServerClientId"] = client;
+            config["Authentication:Google:ServerClientSecret"] = config["Publisher:PlayLocalGoogleServerClientSecret"] ?? "";
+            for (var i = 0; i < parties.Length; i++)
+                config[$"Authentication:Google:AllowedAuthorizedPartyClientIds:{i}"] = parties[i];
+        }
+    }
+
     public static CommunityFeatures? Configure(WebApplicationBuilder builder)
     {
         var config = builder.Configuration;
@@ -26,6 +48,7 @@ public static class InstallProfile
         }
 
 #if PUBLISHER_DEVELOPMENT
+        ConfigureLocalStoreGoogle(config);
         if (config["Installation:Profile"] != "Managed" ||
             !Uri.TryCreate(config["Billing:BaseUrl"], UriKind.Absolute, out var localBilling) || !localBilling.IsLoopback ||
             !BillingEnvironmentPolicy.IsAllowed("Development", new BillingOptions
