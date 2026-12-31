@@ -191,7 +191,7 @@ The [base stack](../compose.yaml) fixes the loopback web/API URLs. Client build 
 
 | Input | Meaning |
 | --- | --- |
-| `BOARDS_WEB_DIR` | React build context. Defaults to `../kanban-tasker-web-react`. |
+| `BOARDS_WEB_DIR` | React build context. Defaults to `../kanban-tasker-web`. |
 | `BOARDS_BILLING_DIR` | Optional Billing demo context. Defaults to `../billing`. |
 | `BOARDS_ADMIN_DIR` | Admin context and operator file root. Defaults to `../kanban-tasker-admin-web`. |
 | `COMPOSE_PROJECT_NAME` | Optional project and volume namespace. Defaults to `boards-sandbox`. Keep consistent across commands. |
