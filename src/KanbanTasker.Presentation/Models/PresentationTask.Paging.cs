@@ -78,11 +78,11 @@ public partial class PresentationTask
         DateCreated = metadata.CreatedAt?.ToString("O") ?? string.Empty;
         var localDue = TaskDatePresentation.ForEditor(metadata.DueAt, metadata.StartAt, metadata.EndAt);
         DueDate = localDue?.ToString("d") ?? string.Empty;
-        SetProperty(ref _timeDue, TaskDatePresentation.TimeText(metadata.DueAt, metadata.StartAt, metadata.EndAt), nameof(TimeDue));
+        SetDueTimeText(TaskDatePresentation.TimeText(metadata.DueAt, metadata.StartAt, metadata.EndAt));
         StartDate = TaskDatePresentation.LocalInstant(metadata.StartAt)?.ToString("d") ?? string.Empty;
         FinishDate = TaskDatePresentation.LocalInstant(metadata.EndAt)?.ToString("d") ?? string.Empty;
         SetProperty(ref _startAt, TaskDatePresentation.LocalInstant(metadata.StartAt), nameof(StartAt));
-        SetProperty(ref _dueAt, localDue, nameof(DueAt));
+        SetDueInstant(localDue);
         DueTimeValidationError = string.Empty;
         SetProperty(ref _endAt, TaskDatePresentation.LocalInstant(metadata.EndAt), nameof(EndAt));
         _startTimeValidationError = string.Empty;

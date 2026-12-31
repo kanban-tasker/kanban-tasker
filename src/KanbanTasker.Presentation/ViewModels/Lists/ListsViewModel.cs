@@ -1329,16 +1329,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         _originalEditorDueAt = dueAt;
         _editorDueTimeChanged = false;
         var localDue = TaskDatePresentation.LocalInstant(dueAt, _editorTimeZone);
-        DateTimeOffset? dueDate = localDue == null
-            ? null
-            : new DateTimeOffset(
-                localDue.Value.Year,
-                localDue.Value.Month,
-                localDue.Value.Day,
-                0,
-                0,
-                0,
-                localDue.Value.Offset);
+        var dueDate = TaskDatePresentation.PickerDate(localDue, _editorTimeZone);
         var dueTime = localDue is { } value
             ? new TimeSpan(value.Hour, value.Minute, 0)
             : DefaultItemDueTime;
