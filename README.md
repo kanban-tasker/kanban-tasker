@@ -6,7 +6,7 @@ Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists
 
 ![Alpine Journal in the Windows app, with 21 tasks across five columns from Ideas to Published](docs/images/boards.png)
 
-[Watch the Windows demo (22 s, silent MP4)](docs/demos/alpine-journal.mp4) · Check off steps, move a story into Ready, then find upcoming deadlines in Calendar and Today. The demo runs locally with SQLite.
+[Plan a journal issue on Windows (31 s, silent MP4)](docs/demos/windows-editorial-board.mp4) · Check off a step on the Alpine Journal board, move a story into Ready and review deadlines in Calendar and Today. The demo uses local SQLite storage.
 
 The examples use fictional data in dark mode. Both light and dark modes are supported. [Artwork terms](ARTWORK.md)
 
