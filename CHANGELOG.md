@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.0
 
 Operators of either self-hosted profile can now [manage Kora's geographic access themselves](docs/configuration.md#delegate-regional-access-to-the-operator) without a GeoIP database or country code. Managed installations still require GeoIP.
 
