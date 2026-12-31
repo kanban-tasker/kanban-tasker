@@ -158,6 +158,9 @@ The [identity options](options.md#identity-and-sessions) detail cookies, Google,
 | `Attachments__S3__Prefix` | Object prefix, defaults to `community`. Keep stable. |
 | `Attachments__S3__AccessKey`, `Attachments__S3__SecretKey` | Dedicated server credentials for the selected bucket and prefix. |
 | `Attachments__S3__ForcePathStyle` | true. Choose the addressing style your provider accepts. |
+| `Email__Enabled` | Off by default. Check completed feedback and pending mail before switching delivery on. |
+| `Email__SupportEmail` | Operator help address used in transactional messages. |
+| `Feedback__SupportEmail` | Destination for submitted reports. Both independent profiles require a single valid mailbox when email is enabled. [Test with a local capture](hosting.md#verify-feedback-routing) before configuring a real recipient. |
 | `Mcp__ReceiptMaintenance__Enabled` | Off by default. Enables [receipt maintenance](../src/KanbanTasker.Api/Hosting/KanbanBackgroundServiceRegistration.cs) on a PostgreSQL host running workers. |
 
 The [managed profile](installation-profiles.md#connected-installations) also reads private, per-environment authority pins. Each name below is relative to `Installation__Authorities__<Environment>__`. They are deployment inputs and have no usable independent defaults.
