@@ -33,6 +33,8 @@ public sealed partial class ListsViewModelTagTests
     [InlineData("forbidden")]
     [InlineData("deleted")]
     [InlineData("unavailable")]
+    [InlineData("offline")]
+    [InlineData("environment")]
     [InlineData("timeout")]
     [InlineData("wrong list")]
     public async Task LinkedItemReadFailureIsRecoverable(string scenario)
@@ -44,6 +46,8 @@ public sealed partial class ListsViewModelTagTests
             "forbidden" => new KanbanApiException(HttpStatusCode.Forbidden, diagnostic),
             "deleted" => new KanbanApiException(HttpStatusCode.NotFound, diagnostic),
             "unavailable" => new KanbanApiException(HttpStatusCode.ServiceUnavailable, diagnostic),
+            "offline" => new KanbanApiUnavailableException(diagnostic),
+            "environment" => new CloudEnvironmentAccessDeniedException(new InvalidOperationException(diagnostic)),
             "timeout" => new TaskCanceledException(diagnostic),
             "wrong list" => new InvalidOperationException(diagnostic),
             _ => throw new ArgumentException(nameof(scenario))
@@ -132,6 +136,38 @@ public sealed partial class ListsViewModelTagTests
         Assert.Null(await link.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.True(model.ItemPages.IsAccessDenied);
         Assert.False(model.IsEditorOpen);
+    }
+
+    [Fact]
+    public async Task LinkedItemCannotOpenWhileReplacementRefreshIsStillCheckingAccess()
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var first = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var next = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(lists, reader, out _);
+        await model.InitializeAsync();
+        reader.ReadDetail = () =>
+        {
+            reader.ReadItems = () => first.Task;
+            return Task.FromResult(lists.GetItem(99, 27));
+        };
+        var link = model.SelectListItemForOpenAsync(99, 27);
+        Assert.True(model.ItemPages.IsLoading);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.ReadItems = () =>
+        {
+            started.TrySetResult();
+            return next.Task;
+        };
+        var replacement = model.RefreshTagCatalogAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        first.SetException(new KanbanApiException(HttpStatusCode.Forbidden, "denied"));
+        var selection = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        next.SetException(new KanbanApiException(HttpStatusCode.Forbidden, "denied"));
+        await replacement.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(model.ItemPages.IsAccessDenied);
+        Assert.Null(selection);
     }
 
     [Theory]

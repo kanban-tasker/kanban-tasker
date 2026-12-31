@@ -1007,12 +1007,15 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     public async Task<TaskListItemDto?> SelectListItemAsync(int listId, int itemId) =>
         (await SelectListItemForOpenAsync(listId, itemId))?.Item;
 
+    // A superseded refresh may return before its replacement has checked access.
+    private bool ItemPageUnavailable => ItemPages.IsLoading || ItemPages.IsAccessDenied;
+
     public async Task<ListItemSelection?> SelectListItemForOpenAsync(int listId, int itemId)
     {
         if (_catalogDisposed) return null;
         var initiatingOwner = CurrentEditorOwnership();
         bool CurrentOwner() => !_catalogDisposed && initiatingOwner == CurrentEditorOwnership();
-        if (UsesCatalogPaging && (!await SelectCatalogListAsync(listId) || ItemPages.IsAccessDenied)) return null;
+        if (UsesCatalogPaging && (!await SelectCatalogListAsync(listId) || ItemPageUnavailable)) return null;
         if (!CurrentOwner()) return null;
         if (Lists.Count == 0)
         {
@@ -1052,6 +1055,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             System.Net.Http.HttpRequestException or OperationCanceledException or TimeoutException or
             UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException or
             System.IO.IOException or CloudSessionRefreshUnavailableException or
+            KanbanApiUnavailableException or CloudEnvironmentAccessDeniedException or
             CloudWorkspaceSignInRequiredException or CloudWorkspaceAccessRequiredException)
         {
             // A link can outlive the item or its permissions. Don't publish a late error to another editor.
@@ -1076,7 +1080,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var refreshedQuery = CaptureItemQuery();
         await RefreshItemsAsync();
         if (!IsInteractionCurrent(interaction) || CurrentList?.Id != listId ||
-            refreshedQuery != CaptureItemQuery() || (refreshedQuery is not null && ItemPages.IsAccessDenied)) return null;
+            refreshedQuery != CaptureItemQuery() || (refreshedQuery is not null && ItemPageUnavailable)) return null;
         return new(target, interaction);
     }
 
