@@ -46,7 +46,7 @@ The [configuration reference](configuration.md) covers direct variables and the 
 
 ## Package the API
 
-Build from the repository root using the .NET SDK or Linux containers. The [Dockerfile](../community/Dockerfile) publishes the API and runs it as the non-root `app` user. Keep generated credentials outside the build context.
+Build from the repository root using the .NET SDK or Linux containers. The [Dockerfile](../community/Dockerfile) publishes the API and runs it as the non-root `app` user. Build from a clean checkout. The [image ignore file](../community/Dockerfile.dockerignore) takes precedence over the root ignore file and excludes local profiles, launch settings and signing inputs. Keep credentials outside the build context.
 
 ~~~powershell
 dotnet publish src/KanbanTasker.Api -c Release -o ../boards-publish -p:UseAppHost=false
@@ -95,11 +95,11 @@ Use the same image revision and settings for both the migrator and API. For the 
 
 ~~~powershell
 docker compose stop api
-docker compose -f compose.yaml -f compose.explicit.yaml run --build --rm api --community-migrate
+docker compose -f compose.yaml -f compose/explicit.yaml run --build --rm api --community-migrate
 if ($LASTEXITCODE -ne 0) { throw 'Migration failed. Keep writers stopped.' }
-docker compose -f compose.yaml -f compose.explicit.yaml run --rm api --community-migrate
+docker compose -f compose.yaml -f compose/explicit.yaml run --rm api --community-migrate
 if ($LASTEXITCODE -ne 0) { throw 'Second migration check failed.' }
-docker compose -f compose.yaml -f compose.explicit.yaml up -d api web
+docker compose -f compose.yaml -f compose/explicit.yaml up -d api web
 ~~~
 
 For a configured source build, set `Runtime__Migrations=Explicit` and use `dotnet run -c Release --no-launch-profile --project src/KanbanTasker.Api -- --community-migrate`. The switch must be the only application argument. It serves no traffic. The [runner](../src/KanbanTasker.Api/Program.cs) accepts either independent profile with Single topology, explicit migrations and MCP off. Do not use it to claim an MCP schema update. An incompatible schema requires a matched application and data restore or a verified forward fix.

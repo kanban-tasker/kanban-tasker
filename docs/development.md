@@ -96,15 +96,32 @@ docker start boards-local-db boards-local-id boards-local-blob
 
 ## Optional Compose examples
 
-Use the base [Compose file](../compose.yaml) with the same project name and every selected override for subsequent starts and stops. Each variant below assumes the default stack unless otherwise specified. Do not combine the direct-provider overlay with services that share the demo identity container.
+Start in the API checkout. The [base file](../compose.yaml) runs PostgreSQL, Keycloak, the API and React. Its `admin` profile adds a site. An override changes how existing services run. The API installation profile (`SelfHosted` or `SelfHostedWithBilling`) is a separate server setting.
+
+| Goal | Select | Requirements |
+| --- | --- | --- |
+| [Default browser example](../README.md#container-quick-start) | `docker compose up --build -d` | Generate settings once. Uses Keycloak, disk storage and no Billing. |
+| [Add Admin](#optional-admin-site) | `--profile admin` | Admin checkout and operator registration. Works with either user sign-in mode. |
+| [Use Azurite](#blob-emulator) | [compose/azurite.yaml](../compose/azurite.yaml) | Generate settings with `-Compose -Azurite` in a fresh checkout. Uses the demo identity service's network. |
+| [Connect the test catalog](#optional-billing-demo) | [compose/billing.yaml](../compose/billing.yaml) | Billing checkout and an existing Keycloak demo. Run the connector before starting the API. |
+| [Run migrations separately](hosting.md#single-host-explicit-job) | [compose/explicit.yaml](../compose/explicit.yaml) | Run the upgrade job first. Use matching settings and storage for the API. |
+| [Use your sign-in providers](#direct-sign-in) | [compose/providers.yaml](../compose/providers.yaml) | Fresh project, separate provider registrations and private settings. Removes Keycloak. |
+
+Keep the same project name, settings, volumes and selected files when starting, inspecting or stopping a stack. Put `-f compose.yaml` first, followed by each `-f compose/<option>.yaml` and any `--profile admin` flag before the command. Relative paths are resolved from the repository root. Use `config --services` to preview services without printing expanded settings. Wait for [API readiness](http://127.0.0.1:51470/health/ready) before signing in.
+
+Do not combine direct providers with the Azurite, S3 demo or Billing demo overrides. All three rely on the Keycloak container's network. With direct providers you can still configure separate [object storage](hosting.md#attachments-and-exports) or an [independent Billing service](independent-billing.md).
+
+**Upgrading an existing example?** Keep the original checkout path and Compose project name. Replace each former root override argument `-f compose.<option>.yaml` with `-f compose/<option>.yaml`. For Admin, remove its extra file argument and retain `--profile admin`. Update local scripts and any `COMPOSE_FILE` list too. Existing credentials and volumes stay in place. Do not rerun the generator or remove volumes.
+
+To check the merged definitions locally, run `pwsh -NoProfile -File tools/Test-ContainerSetup.ps1`. Add `-ProbeBuild` with a Linux Docker builder to test the workstation file exclusions. The probe builds a synthetic file tree without using real credentials or starting any services.
 
 ### Blob emulator
 
-On a fresh installation, reserve port 51474. Use [Azurite](../compose.azurite.yaml) instead of disk. Retain its `blobs` volume. This cannot test real Azure permissions.
+On a fresh installation, reserve port 51474. Use [Azurite](../compose/azurite.yaml) instead of disk. Retain its `blobs` volume. This cannot test real Azure permissions.
 
 ~~~powershell
 ./tools/New-LocalSandbox.ps1 -Compose -Azurite
-docker compose -f compose.yaml -f compose.azurite.yaml up --build -d
+docker compose -f compose.yaml -f compose/azurite.yaml up --build -d
 ~~~
 
 ### S3-compatible storage
@@ -161,7 +178,7 @@ Add `web` after `api` for the React example. Wait for API readiness, then upload
 
 ### Direct sign-in
 
-The [direct provider walkthrough](installation-profiles.md#direct-loopback-rehearsal) removes the demo issuer and uses your own registrations. The overlay uses Compose's `!reset` and `!override` tags. Validate the files with a recent Compose v2 release. Keep confidential settings in the API file and only public client values in the browser environment.
+The [direct provider walkthrough](installation-profiles.md#direct-loopback-rehearsal) removes the demo issuer and uses your own registrations. The overlay uses Compose's `!reset` and `!override` tags. Use Docker Compose 2.24.4 or later. Keep confidential settings in the API file and only public client values in the browser environment.
 
 ### Optional Billing demo
 
@@ -169,22 +186,22 @@ Start from the default running web example. Supply a compatible sibling `billing
 
 ~~~powershell
 docker compose stop api
-docker compose -f compose.yaml -f compose.billing.yaml up --build -d --wait billing-demo
+docker compose -f compose.yaml -f compose/billing.yaml up --build -d --wait billing-demo
 ./tools/Connect-DemoBilling.ps1
-docker compose -f compose.yaml -f compose.billing.yaml up -d api web
+docker compose -f compose.yaml -f compose/billing.yaml up -d api web
 ~~~
 
-The [connector](../tools/Connect-DemoBilling.ps1) reads the demo's private handoff only after both catalog checks complete. It writes `.community/compose/connected.json`. A recreated demo has different credentials. Wait for it, rerun the connector and recreate the API with the same overlay. Verify plan limits and that a new account cannot gain connected access during an outage. To return to the **disposable** no-Billing example, use `docker compose -f compose.yaml -f compose.billing.yaml down` and then `docker compose up -d`. For real installations use [independent Billing](independent-billing.md).
+The [connector](../tools/Connect-DemoBilling.ps1) reads the demo's private handoff only after both catalog checks complete. It writes `.community/compose/connected.json`. A recreated demo has different credentials. Wait for it, rerun the connector and recreate the API with the same overlay. Verify plan limits and that a new account cannot gain connected access during an outage. To return to the **disposable** no-Billing example, use `docker compose -f compose.yaml -f compose/billing.yaml down` and then `docker compose up -d`. For real installations use [independent Billing](independent-billing.md).
 
 ### Optional Admin site
 
-Follow the Admin repository's setup guide first. Use a sibling `kanban-tasker-admin-web` checkout or set `BOARDS_ADMIN_DIR`. Supply its ignored `community/operator.local`, the API tenant and operator IDs and the exact CORS origin. Start the Admin profile.
+Follow the [Admin setup guide](https://github.com/kanban-tasker/kanban-tasker-admin-web/blob/main/docs/hosting.md) first. Use a sibling `kanban-tasker-admin-web` checkout or set `BOARDS_ADMIN_DIR`. Supply its ignored `community/operator.local`, the API tenant and operator IDs and the exact CORS origin. Start the Admin profile.
 
 ~~~powershell
-docker compose -f compose.yaml -f compose.admin.yaml --profile admin up --build -d
+docker compose --profile admin up --build -d
 ~~~
 
-Open [Users](http://localhost:5176/users). Verify an authorized operator can sign in, an ordinary member is denied and revocation prevents further requests. Neither a workspace owner nor the first user is automatically an operator.
+Open [Users](http://localhost:5176/users). Verify an authorized operator can sign in, an ordinary member is denied and revocation prevents further requests. Neither a workspace owner nor the first user is automatically an operator. Use `docker compose --profile admin stop admin` to stop only Admin, or `docker compose --profile admin down` to stop the whole example and retain its volumes.
 
 ## Troubleshooting
 

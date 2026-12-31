@@ -4,7 +4,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 $folder = "$PSScriptRoot/../.community/compose"
 $config = Get-Content "$folder/appsettings.Local.json" -Raw | ConvertFrom-Json -AsHashtable
 if ($config.Installation.Profile -ne 'SelfHosted') { throw 'Expected the disposable sandbox.' }
-$client = docker compose -f compose.yaml -f compose.billing.yaml exec -T billing-demo cat /build/.local/boards.json | ConvertFrom-Json
+$client = docker compose -f compose.yaml -f compose/billing.yaml exec -T billing-demo cat /build/.local/boards.json | ConvertFrom-Json
 if (!$client.clientId -or !$client.secret -or !$client.scope) { throw 'Missing demo identity.' }
 $config.Installation.Profile = 'SelfHostedWithBilling'
 $config.Billing = @{
