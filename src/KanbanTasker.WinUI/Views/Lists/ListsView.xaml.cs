@@ -59,21 +59,18 @@ public sealed partial class ListsView : Page
         ViewModel.ListItemWindowChanged -= ListItemWindowChanged;
         ViewModel.ListItemWindowChanged += ListItemWindowChanged;
         SubscribeToTagCatalogChanges();
-        if (ViewModel.LoadedCommand is IAsyncRelayCommand command)
+        // Consume only the link for this visit, before a slow load can outlive the page.
+        var request = _navigationRequestStore.Take();
+        if (request is null)
         {
-            await command.ExecuteAsync(null);
+            if (ViewModel.LoadedCommand is IAsyncRelayCommand command)
+                await command.ExecuteAsync(null);
+            return;
         }
 
-        if (!IsLoaded) return;
-        var request = _navigationRequestStore.Take();
-        if (request != null)
-        {
-            var selected = await ViewModel.SelectListItemForOpenAsync(request.ListId, request.ItemId);
-            if (selected != null && IsLoaded && selected.Item.Id == request.ItemId && selected.Item.ListId == request.ListId)
-            {
-                ViewModel.TryOpenItemEditor(selected);
-            }
-        }
+        var selected = await ViewModel.InitializeForItemAsync(request.ListId, request.ItemId);
+        if (IsLoaded && selected is not null)
+            ViewModel.TryOpenItemEditor(selected);
     }
 
     private void ListsView_SizeChanged(object sender, SizeChangedEventArgs e)

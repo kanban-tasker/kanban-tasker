@@ -476,6 +476,16 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         ? $"{(ItemPages.IsAnchoredWindow ? "Window: showing" : "Showing")} {VisibleItemCount:N0} of {count:N0} matching items"
         : VisibleItemCount == 1 ? "1 visible item" : $"{VisibleItemCount} visible items";
 
+    public async Task<ListItemSelection?> InitializeForItemAsync(int listId, int itemId)
+    {
+        var owner = CurrentEditorOwnership();
+        var editorGeneration = _editorGeneration;
+        await InitializeAsync();
+        if (_catalogDisposed || owner != CurrentEditorOwnership() || editorGeneration != _editorGeneration)
+            return null;
+        return await SelectListItemForOpenAsync(listId, itemId);
+    }
+
     public async Task InitializeAsync()
     {
         if (_hasLoaded)

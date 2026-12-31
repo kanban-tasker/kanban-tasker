@@ -11,6 +11,40 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed partial class ListsViewModelTagTests
 {
     [Theory]
+    [InlineData("unchanged")]
+    [InlineData("account")]
+    [InlineData("editor")]
+    [InlineData("unload")]
+    public async Task InitialItemLinkOnlyOpensForItsOriginalVisit(string change)
+    {
+        var pending = new TaskCompletionSource<IReadOnlyList<TaskListDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lists = new FakeListServices(new TaskListItemDto { Id = 1, ListId = 1 });
+        var reader = new ItemReader { PendingLists = _ => pending.Task };
+        using var model = CreatePaged(lists, reader, out var session);
+        var selection = model.InitializeForItemAsync(1, 1);
+        Assert.False(selection.IsCompleted);
+
+        if (change == "account") ReplaceListAccount(session);
+        if (change == "editor") model.OpenNewListEditor();
+        if (change == "unload") model.Dispose();
+        reader.PendingLists = null;
+        pending.SetResult(lists.GetLists(includeItems: false));
+
+        var selected = await selection.WaitAsync(TimeSpan.FromSeconds(5));
+        if (change == "unchanged")
+        {
+            Assert.NotNull(selected);
+            Assert.True(model.TryOpenItemEditor(selected));
+            Assert.True(model.IsItemEditor);
+        }
+        else
+        {
+            Assert.Null(selected);
+            Assert.Equal(change == "editor", model.IsEditorOpen);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task UnloadDiscardsLateLocalReads(bool loadingLists)
