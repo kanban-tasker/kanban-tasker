@@ -4,6 +4,12 @@ Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists
 
 [Choose a build and configuration](docs/build-profiles.md) · [Project map](docs/architecture.md) · [Windows](docs/windows.md) · [Local demo](#container-quick-start) · [Hosting](docs/hosting.md) · [Configuration](docs/configuration.md)
 
+![Alpine Journal in the Windows app, with 21 tasks across five columns from Ideas to Published](docs/images/boards.png)
+
+[Watch the Windows demo (22 s, silent MP4)](docs/demos/alpine-journal.mp4) · Check off steps, move a story into Ready, then find upcoming deadlines in Calendar and Today. The demo runs locally with SQLite.
+
+The examples use fictional data in dark mode. Both light and dark modes are supported. [Artwork terms](ARTWORK.md)
+
 | I want to… | Start here |
 | --- | --- |
 | Use Windows offline | [Build and run WinUI](docs/windows.md). Local mode uses SQLite. No server or subscription is required. |
@@ -13,6 +19,19 @@ Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists
 | Run my own installation | [Installation profiles and sign-in](docs/installation-profiles.md) · [Deployment and storage](docs/hosting.md) · [Configuration reference](docs/configuration.md) |
 | Connect a payment service | [Independent Billing](docs/independent-billing.md). The default demo runs without it. |
 | Upgrade or recover data | [Compatibility checks](COMPATIBILITY.md) · [Backup and restore](docs/recovery.md) |
+
+## Start from a clean clone
+
+~~~sh
+git clone https://github.com/kanban-tasker/kanban-tasker.git
+cd kanban-tasker
+~~~
+
+Choose one path. Run commands from this directory.
+
+- **Windows desktop** — Open [KanbanTasker.WinUI.csproj](src/KanbanTasker.WinUI/KanbanTasker.WinUI.csproj) in Visual Studio, select x64 and follow [Build and launch](docs/windows.md#build-and-launch). Choose Local for an on-device SQLite database. The desktop app builds separately from the server solution.
+- **.NET development** — With the .NET 10 SDK, run `dotnet test KanbanTasker.slnx -c Release -m:1` to build and run the five test suites. See [the project map](docs/architecture.md) to find the code and tests for a feature.
+- **Running API** — A fresh checkout contains no installation-specific server settings. Start the [browser example](#container-quick-start), use [Compose without React](docs/development.md#choose-a-development-loop) or [run the API in a debugger](docs/development.md#run-the-api-from-source). Each path explains how to generate its own local configuration before first launch.
 
 ## Container quick start
 
@@ -32,7 +51,7 @@ This local example runs the API, PostgreSQL 18, a disposable Keycloak realm for 
 
 Stop with `docker compose down`. Resume with `docker compose up -d`. Retain the volumes **and** generated settings together. The demo identity service imports its example accounts when recreated. Do not expose this stack to the internet or use it for data you cannot replace.
 
-If Docker reports that all predefined address pools have been fully subnetted, keep the generated credentials. Choose a private subnet that does not overlap your network, VPN or existing Docker networks. Put a [Compose override](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/) outside the checkout with that subnet under `networks.default.ipam.config`, then pass both files to every Compose command. Avoid removing unrelated networks. For example, after the images build, run `docker compose -f compose.yaml -f ../local-network.yaml up -d`.
+If Docker reports that all predefined address pools have been fully subnetted, keep the generated credentials and [choose an unused subnet](docs/development.md#docker-network-addresses).
 
 For the API without React, a local debugger, optional Admin, alternative storage or startup failures, see the [development guide](docs/development.md).
 
@@ -69,6 +88,6 @@ The [MIT license](LICENSE.txt) covers original code and neutral sample artwork. 
 
 ## Contribute
 
-See [Contributing](CONTRIBUTING.md) for the review process, [Support](SUPPORT.md) for troubleshooting reports and [Security](SECURITY.md) for private reporting. Keep account data, tokens, generated credentials and private logs out of issues.
+See [Contributing](CONTRIBUTING.md) for the review process, [Releases](docs/releases.md) for versioning, [Support](SUPPORT.md) for troubleshooting reports and [Security](SECURITY.md) for private reporting. Keep account data, tokens, generated credentials and private logs out of issues.
 
 [Changes](CHANGELOG.md) · [License](LICENSE.txt) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Dependency licenses](THIRD_PARTY_LICENSES.txt)

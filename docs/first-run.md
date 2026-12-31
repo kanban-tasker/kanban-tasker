@@ -29,6 +29,7 @@ The API listens at `http://127.0.0.1:51470`. The demo issuer is `http://127.0.0.
 - In a separate session sign in as `member`. It should have its own workspace. Create a different task and verify neither account can see the other's private data. The `denied` account should receive a refusal at the API callback.
 - With `SelfHosted` the Account screen can show identity and preferences. It should offer no subscription, credit balance or payment actions. The API's `/api/v1/billing/overview` can still return operator capabilities and storage usage locally. Expect `billingEnabled: false`, an empty plan list and no credit balance. No Billing process is required.
 - To test `SelfHostedWithBilling`, follow the [optional Billing demo](development.md#optional-billing-demo). Reload both sessions and verify the same data, `billingEnabled: true` and the example plan. Keep payment credentials out of this test. An unavailable Billing service must never grant unlimited access. Follow the [acceptance matrix](installation-profiles.md#local-acceptance) for outage and managed-build tests.
+- For a round trip on disposable data, create a distinctive task in the connected demo. Stop the combined stack and restart the base stack with the same settings and volumes as described in the demo. Sign in with the original owner, verify that the task is still editable in the same workspace and check that paid controls disappear. The in-memory test catalog is temporary. Use the [recovery guide](recovery.md) for persistent installations.
 
 ## Before opening a pull request
 
