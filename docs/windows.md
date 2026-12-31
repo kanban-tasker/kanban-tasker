@@ -1,5 +1,7 @@
 # Windows desktop development
 
+[Choose a build and configuration](build-profiles.md)
+
 The [WinUI project](../src/KanbanTasker.WinUI/KanbanTasker.WinUI.csproj) is built separately from the main solution. Local mode uses an on-device SQLite database. You can build and use that mode without Docker, a server, a Store account or a Billing installation.
 
 ## Build and launch

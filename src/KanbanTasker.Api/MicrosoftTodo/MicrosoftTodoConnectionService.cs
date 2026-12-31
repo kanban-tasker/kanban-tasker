@@ -573,8 +573,8 @@ public sealed partial class MicrosoftTodoConnectionService(
                 returnUrl,
                 configured.AllowedReturnUrls.Concat(configured.AllowedReturnUrlPrefixes),
                 [
-                    "kanban-community://microsoft-todo",
-                    "kanban-community://microsoft-todo/connect"
+                    PackageDefaults.Scheme + "://microsoft-todo",
+                    PackageDefaults.Scheme + "://microsoft-todo/connect"
                 ]))
         {
             throw new ArgumentException("Return URL is not allowed.", nameof(returnUrl));

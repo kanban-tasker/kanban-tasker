@@ -6,5 +6,5 @@ internal static class LocalAcceptanceReturnPolicy
     public static bool IsAllowed(string environmentName, IEnumerable<string> destinations) =>
         environmentName.Equals("Development", StringComparison.OrdinalIgnoreCase) ||
         destinations.All(destination =>
-            !destination.Trim().StartsWith("kanban-community-local-acceptance:", StringComparison.OrdinalIgnoreCase));
+            !destination.Trim().StartsWith(PackageDefaults.Acceptance + ":", StringComparison.OrdinalIgnoreCase));
 }

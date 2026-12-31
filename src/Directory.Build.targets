@@ -26,4 +26,17 @@
       <Compile Remove="$(IntermediateOutputPath)$(SentryAttributesFile)" />
     </ItemGroup>
   </Target>
+
+  <!-- All projects in a checkout must agree on storage and identity. -->
+  <Import Project="$(MSBuildThisFileDirectory)KanbanTasker.Local.props"
+          Condition="Exists('$(MSBuildThisFileDirectory)KanbanTasker.Local.props') And '$(MSBuildProjectName)' != 'KanbanTasker.WinUI'" />
+  <Import Project="$(KanbanWindowsProfile)\Libraries.targets"
+          Condition="Exists('$(MSBuildThisFileDirectory)KanbanTasker.Local.props') And '$(KanbanWindowsProfile)' != ''" />
+  <Import Project="$(KanbanApiProfile)\Publisher.targets"
+          Condition="'$(MSBuildProjectName)' == 'KanbanTasker.Api' And Exists('$(MSBuildThisFileDirectory)KanbanTasker.Local.props') And '$(KanbanApiProfile)' != ''" />
+  <Target Name="CheckPublisherInputs" BeforeTargets="PrepareForBuild"
+          Condition="Exists('$(MSBuildThisFileDirectory)KanbanTasker.Local.props')">
+    <Error Condition="'$(KanbanWindowsProfile)' == '' Or '$(KanbanApiProfile)' == ''"
+           Text="A publisher checkout needs both Windows and API locations. See the developer configuration guide." />
+  </Target>
 </Project>

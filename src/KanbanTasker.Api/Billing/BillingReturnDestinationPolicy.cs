@@ -18,7 +18,7 @@ public static class BillingReturnDestinationPolicy
         if (string.IsNullOrEmpty(value) || value.Length > 2048 ||
             value.Any(char.IsWhiteSpace) || value.Contains('\\') || value.Contains('#')) return false;
         if (!Uri.TryCreate(value, UriKind.Absolute, out var url) || !string.IsNullOrEmpty(url.UserInfo)) return false;
-        if (url.Scheme is not ("https" or "http" or "kanban-community" or "kanban-community-staging")) return false;
+        if (url.Scheme is not ("https" or "http" or PackageDefaults.Scheme or PackageDefaults.Staging)) return false;
         if (url.Scheme == "http" && url.Host is not ("localhost" or "127.0.0.1" or "[::1]")) return false;
         var rawBase = value.Split('?')[0];
         if (rawBase.Contains('%') || Regex.IsMatch(rawBase, @"/\.{1,2}(/|$)")) return false;

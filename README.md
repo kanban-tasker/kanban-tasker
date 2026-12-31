@@ -2,7 +2,7 @@
 
 Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists and attachments with each task. This repository contains the **Windows desktop app**, the **ASP.NET Core API** and the shared .NET libraries. Windows can store work on one PC. For shared workspaces and cross-device access, run the API and connect a browser or native client.
 
-[Project map](docs/architecture.md) · [Windows](docs/windows.md) · [Local demo](#container-quick-start) · [Hosting](docs/hosting.md) · [Configuration](docs/configuration.md)
+[Choose a build and configuration](docs/build-profiles.md) · [Project map](docs/architecture.md) · [Windows](docs/windows.md) · [Local demo](#container-quick-start) · [Hosting](docs/hosting.md) · [Configuration](docs/configuration.md)
 
 | I want to… | Start here |
 | --- | --- |
@@ -53,6 +53,10 @@ flowchart LR
 **SelfHosted** supports independent sign-in, workspaces, and operator-defined limits with no subscription service. **SelfHostedWithBilling** adds the operator's own catalog and entitlement checks. Both can use a generic OpenID Connect provider or direct Microsoft, Google and Apple registrations. **Managed** is for the separately operated hosted service. It requires its own deployment settings. All three profiles use the same API code.
 
 Choose the identity provider, storage, data protection keys and database before creating permanent accounts. Changing an origin or connection string does not move identities or files. Follow the [deployment checklist](docs/hosting.md) for a persistent installation.
+
+## Local settings and forks
+
+Start with [one-time configuration](docs/build-profiles.md#one-time-setup). A personal installation does not need a publisher checkout. Keep local URLs, tenant settings and credentials outside tracked files, including in your fork. [Check your changes before opening a pull request](docs/build-profiles.md#before-you-push).
 
 ## Forks and branding
 

@@ -35,7 +35,7 @@ public sealed class AppleSignInOptions
     public string PrivateKey { get; set; } = string.Empty;
     public string CallbackUrl { get; set; } = string.Empty;
     public string DefaultReactReturnUrl { get; set; } = "http://localhost:5173/auth/callback";
-    public string WinUiReturnUrl { get; set; } = "kanban-community://auth/apple";
+    public string WinUiReturnUrl { get; set; } = PackageDefaults.Scheme + "://auth/apple";
     public string[] AllowedReturnUrls { get; set; } = [];
     public string[] AllowedReturnUrlPrefixes { get; set; } = [];
 }
@@ -49,7 +49,7 @@ public sealed class GoogleSignInOptions
     public string ServerClientSecret { get; set; } = string.Empty;
     public string CallbackUrl { get; set; } = string.Empty;
     public string DefaultReactReturnUrl { get; set; } = "http://localhost:5173/auth/callback";
-    public string WinUiReturnUrl { get; set; } = "kanban-community://auth/google";
+    public string WinUiReturnUrl { get; set; } = PackageDefaults.Scheme + "://auth/google";
     public string[] AllowedAuthorizedPartyClientIds { get; set; } = [];
     public string[] AllowedReturnUrls { get; set; } = [];
 }

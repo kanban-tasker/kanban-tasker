@@ -7,6 +7,31 @@ namespace KanbanTasker.Api.Tests;
 
 public sealed class InstallationAuthorityTests
 {
+    [Fact]
+    public void WindowsDefaultsUseOneProtocolPerDistributionAndEnvironment()
+    {
+        var regular = new BillingCheckoutReturnOptions();
+        var staging = new BillingCheckoutReturnOptions { ProtocolScheme = PackageDefaults.Staging };
+        var acceptance = new BillingCheckoutReturnOptions { ProtocolScheme = PackageDefaults.Acceptance };
+        Assert.True(BillingCheckoutReturnEnvironmentPolicy.IsAllowed("Production", regular));
+        Assert.True(BillingCheckoutReturnEnvironmentPolicy.IsAllowed("Development", regular));
+        Assert.False(BillingCheckoutReturnEnvironmentPolicy.IsAllowed("Staging", regular));
+        Assert.True(BillingCheckoutReturnEnvironmentPolicy.IsAllowed("Staging", staging));
+        Assert.False(BillingCheckoutReturnEnvironmentPolicy.IsAllowed("Production", staging));
+        Assert.False(BillingCheckoutReturnEnvironmentPolicy.IsAllowed("Production", acceptance));
+        Assert.True(BillingCheckoutReturnEnvironmentPolicy.IsAllowed("Development", acceptance));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:4001/oauth/token", true)]
+    [InlineData("http://127.0.0.1:4001/oauth/token", false)]
+    [InlineData("http://localhost:4002/oauth/token", false)]
+    public void LocalBillingTokenAndApiNeedTheSameOrigin(string token, bool expected)
+    {
+        var options = new BillingOptions { Enabled = true, BaseUrl = "http://localhost:4001", TokenUrl = token };
+        Assert.Equal(expected, BillingEnvironmentPolicy.IsAllowed("Development", options));
+    }
+
     [Theory]
     [InlineData("https://billing.example.invalid", null, true)]
     [InlineData("https://billing.example.invalid", "https://billing.example.invalid/oauth/token", true)]

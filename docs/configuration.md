@@ -1,5 +1,7 @@
 # Configuration reference
 
+[Choose a build and configuration](build-profiles.md) · [One-time setup](build-profiles.md#one-time-setup) · [Check a contribution](build-profiles.md#before-you-push)
+
 | What you are configuring | Where to look |
 | --- | --- |
 | Server startup, identity, storage, feature gates, host variables and tooling | This page |
@@ -7,6 +9,10 @@
 | Packaged Windows defaults and the per-user JSON override | [Windows settings](windows.md#settings-reference) |
 | External identity registration and callback URLs | [Sign-in](installation-profiles.md#choosing-a-login-service) |
 | Product events and checkout | [Independent Billing](independent-billing.md) |
+
+## Publisher workstation testing
+
+The standard independent and hosted builds ignore the following publisher-only settings. A trusted Development build can select a separate Google client for local store tests with `Publisher__PlayLocal=true`, `Publisher__PlayLocalGoogleClientId` and the two `Publisher__PlayLocalGoogleParties__0` and `__1` entries for Android and Apple. This replaces the usual Development Google audience and both native parties. Do not add other parties to the normal list. The Google browser broker needs its own `Publisher:PlayLocalGoogleServerClientSecret` in the publisher project's User Secrets. Without it, direct ID token validation remains available and code exchange stays unavailable. Never put that value into a client, launch file or Git.
 
 ## Load order and notation
 
