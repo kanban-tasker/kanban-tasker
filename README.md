@@ -14,6 +14,7 @@ The examples use fictional data in dark mode. Both light and dark modes are supp
 | --- | --- |
 | Use Windows offline | [Build and run WinUI](docs/windows.md). Local mode uses SQLite. No server or subscription is required. |
 | Try a shared board in a browser | [Container quick start](#container-quick-start). Bring the React checkout and a Linux container runtime. |
+| Connect an AI agent | [Use MCP](#connect-an-agent-with-mcp) · [Set up a self-hosted server](docs/mcp-setup.md) |
 | Verify a new checkout across clients | [First-run checks](docs/first-run.md) for a Windows-only install, a shared API and an optional test catalog. |
 | Change the API or a library | [Build, test and debug](docs/development.md) · [Architecture and project map](docs/architecture.md) |
 | Run my own installation | [Installation profiles and sign-in](docs/installation-profiles.md) · [Deployment and storage](docs/hosting.md) · [Configuration reference](docs/configuration.md) |
@@ -73,6 +74,14 @@ flowchart LR
 **SelfHosted** supports independent sign-in, workspaces, and operator-defined limits with no subscription service. **SelfHostedWithBilling** adds the operator's own catalog and entitlement checks. Both can use a generic OpenID Connect provider or direct Microsoft, Google and Apple registrations. **Managed** is for the separately operated hosted service. It requires its own deployment settings. All three profiles use the same API code.
 
 Choose the identity provider, storage, data protection keys and database before creating permanent accounts. Changing an origin or connection string does not move identities or files. Follow the [deployment checklist](docs/hosting.md) for a persistent installation.
+
+## Connect an agent with MCP
+
+The API includes an optional [Model Context Protocol (MCP) server](docs/mcp.md). Give an agent read access to a test workspace, then ask it to list boards, find a task or summarize the work left in a column. You choose which workspaces the agent can see. Write permissions cover creating tasks, editing or completing them, and moving them. Editing and completion share one permission.
+
+1. Ask your operator for the approved OAuth client ID and the server URL, such as `https://api.example.org/mcp`. If you run the API, [configure PostgreSQL, OAuth and a read-only client](docs/mcp-setup.md) first.
+2. Add a Streamable HTTP server in your agent, sign in through the browser and approve only the workspace you want to share.
+3. [Test the connection and revoke access](docs/mcp.md#verify-access-and-disconnect). The Windows app's Local mode keeps its SQLite data on your PC, outside the MCP server.
 
 ## Local settings and forks
 
