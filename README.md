@@ -8,6 +8,7 @@ Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists
 | --- | --- |
 | Use Windows offline | [Build and run WinUI](docs/windows.md). Local mode uses SQLite. No server or subscription is required. |
 | Try a shared board in a browser | [Container quick start](#container-quick-start). Bring the React checkout and a Linux container runtime. |
+| Verify a new checkout across clients | [First-run checks](docs/first-run.md) for a Windows-only install, a shared API and an optional test catalog. |
 | Change the API or a library | [Build, test and debug](docs/development.md) · [Architecture and project map](docs/architecture.md) |
 | Run my own installation | [Installation profiles and sign-in](docs/installation-profiles.md) · [Deployment and storage](docs/hosting.md) · [Configuration reference](docs/configuration.md) |
 | Connect a payment service | [Independent Billing](docs/independent-billing.md). The default demo runs without it. |
