@@ -217,7 +217,7 @@ public sealed class EfTaskRepository(
             .Where(task => task.Board != null && task.Board.WorkspaceId == workspaceId);
         if (includeDetails)
         {
-            query = query.AsSplitQuery()
+            query = TaskGraphReads.ApplyReadMode(db, query)
                 .Include(task => task.Board)
                 .Include(task => task.Attachments)
                 .Include(task => task.Steps)

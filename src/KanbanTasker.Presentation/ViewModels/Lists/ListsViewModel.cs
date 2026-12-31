@@ -480,9 +480,11 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     {
         var owner = CurrentEditorOwnership();
         var editorGeneration = _editorGeneration;
+        var selectionGeneration = _listSelectionGeneration;
         await InitializeAsync();
         if (_catalogDisposed || owner != CurrentEditorOwnership() || editorGeneration != _editorGeneration)
             return null;
+        if (UsesCatalogPaging && selectionGeneration != _listSelectionGeneration) return null;
         return await SelectListItemForOpenAsync(listId, itemId);
     }
 

@@ -1,7 +1,9 @@
-using System.Data;
+using System.Transactions;
+using IsolationLevel = System.Data.IsolationLevel;
 using KanbanTasker.DataAccess.Entities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace KanbanTasker.DataAccess;
 
@@ -13,12 +15,10 @@ public static class TaskGraphReads
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var local = db.Database.IsSqlite() ? BeginRead(db) : null;
-        await using var remote = db.Database.IsRelational() && !db.Database.IsSqlite()
-            && db.Database.CurrentTransaction is null
+        await using var remote = !db.Database.IsSqlite() && CanBeginRead(db)
             ? await db.Database.BeginTransactionAsync(ReadIsolation(db), cancellationToken)
             : null;
-        return await db.Tasks.AsNoTracking()
-            .AsSplitQuery()
+        return await ApplyReadMode(db, db.Tasks.AsNoTracking())
             .Include(task => task.Steps)
             .Include(task => task.ActivityEntries)
             .Include(task => task.NoteVersions)
@@ -27,13 +27,26 @@ public static class TaskGraphReads
             .ToListAsync(cancellationToken);
     }
 
+    private static bool CanBeginRead(KanbanDbContext db) =>
+        db.Database.IsRelational() && db.Database.CurrentTransaction is null &&
+        Transaction.Current is null && db.Database.GetEnlistedTransaction() is null;
+
+    // A caller may own a weaker transaction. Keep the original single statement in that case.
+    internal static IQueryable<TaskEntity> ApplyReadMode(KanbanDbContext db, IQueryable<TaskEntity> tasks)
+    {
+        var isolation = db.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel;
+        var stable = isolation is IsolationLevel.Serializable or IsolationLevel.Snapshot ||
+            (isolation == IsolationLevel.RepeatableRead && db.Database.IsNpgsql());
+        return stable ? tasks.AsSplitQuery() : tasks.AsSingleQuery();
+    }
+
     private static IsolationLevel ReadIsolation(KanbanDbContext db) =>
         db.Database.IsNpgsql() ? IsolationLevel.RepeatableRead : IsolationLevel.Serializable;
 
     // Keep the scope read-only and short. A caller's existing transaction stays caller-owned.
     internal static IDisposable? BeginRead(KanbanDbContext db)
     {
-        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null) return null;
+        if (!CanBeginRead(db)) return null;
         if (!db.Database.IsSqlite())
             return db.Database.BeginTransaction(ReadIsolation(db));
 

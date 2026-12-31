@@ -12,6 +12,98 @@ namespace KanbanTasker.Presentation.Tests;
 
 public sealed partial class ListsViewModelTagTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(99)]
+    public async Task InitialItemLinkOpensWithPopulatedCatalog(int listId)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = listId, Title = "Linked item" });
+        using var model = CreateCatalogModel(lists, new(), out _);
+        var selected = await model.InitializeForItemAsync(listId, 27);
+        Assert.True(model.UsesCatalogPaging);
+        Assert.Equal(1, Assert.Single(model.CatalogPages.Items).Id);
+        Assert.NotNull(selected);
+        Assert.True(model.TryOpenItemEditor(selected));
+        Assert.Equal(listId, model.CurrentList!.Id);
+        Assert.Equal("Linked item", model.EditorItemTitle);
+        Assert.False(model.TryOpenItemEditor(selected));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InitialItemLinkDoesNotReplaceANewerCatalogChoice(bool openDraft)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(lists, source, out _);
+        var pending = new TaskCompletionSource<PageDto<TaskListSummaryDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.ReadWindow = (_, _, _) => pending.Task;
+        var selection = model.InitializeForItemAsync(99, 27);
+        Assert.False(selection.IsCompleted);
+        Assert.True(model.UsesCatalogPaging);
+        if (openDraft)
+        {
+            model.OpenNewListEditor();
+            model.EditorListNotes = "Unsaved";
+        }
+        else
+        {
+            Assert.True(await model.SelectCatalogListAsync(2));
+        }
+        pending.SetResult(new([new(1, 5, "First", "", "#0C66E4", "List", 1, DateTimeOffset.UtcNow, null, null, 1, 0)],
+            null, "v1", 1));
+        Assert.Null(await selection.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(openDraft, model.IsEditorOpen);
+        if (openDraft) Assert.Equal("Unsaved", model.EditorListNotes);
+        else Assert.Equal(2, model.CurrentList!.Id);
+    }
+
+    [Fact]
+    public async Task InitialItemLinkDefersToASelectionWhoseMetadataIsStillPending()
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var first = new TaskCompletionSource<TaskListMetadataDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var manual = new TaskCompletionSource<TaskListMetadataDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = new Queue<Task<TaskListMetadataDto>>([first.Task, manual.Task]);
+        var source = new CatalogReader
+        {
+            Metadata = id => id == 1 ? reads.Dequeue() : Task.FromResult(CatalogReader.Detail(id))
+        };
+        using var model = CreateCatalogModel(lists, source, out _);
+        var link = model.InitializeForItemAsync(99, 27);
+        Assert.False(link.IsCompleted);
+        var requested = model.SelectCatalogListAsync(1);
+        Assert.False(requested.IsCompleted);
+        first.SetResult(CatalogReader.Detail(1));
+        var opened = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        manual.SetResult(CatalogReader.Detail(1));
+        Assert.True(await requested.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Null(opened);
+        Assert.Equal(1, model.CurrentList!.Id);
+        Assert.DoesNotContain(99, source.MetadataReads);
+    }
+
+    [Fact]
+    public async Task OpeningLinkedListDoesNotReplaceDraftStartedWhileLoadingItsItems()
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(lists, source, out _);
+        await model.InitializeAsync();
+        var pending = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.ReadItems = () => pending.Task;
+        var selection = model.SelectListItemForOpenAsync(99, 27);
+        Assert.False(selection.IsCompleted);
+        Assert.Equal(99, model.CurrentList!.Id);
+        model.OpenNewItemEditor();
+        model.EditorItemTitle = "My draft";
+        pending.SetResult(new([], null, "items", 0));
+        Assert.Null(await selection.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(model.IsEditorOpen);
+        Assert.Equal("My draft", model.EditorItemTitle);
+    }
+
     [Fact]
     public async Task CatalogAnchorsRetainVisibleWindowAndDoNotReplaceEditorDraft()
     {
@@ -260,10 +352,11 @@ public sealed partial class ListsViewModelTagTests
 
         public List<int> BeforeLists { get; } = [];
         public Func<PageRequest, int?, int?, Task<PageDto<TaskListSummaryDto>>>? ReadWindow { get; set; }
+        public Func<Task<PageDto<TaskListItemDto>>>? ReadItems { get; set; }
 
         public Task<PageDto<TaskListItemDto>> ReadAsync(int workspaceId, int listId, TaskListItemSearchOptions filters,
             PageRequest page, ClientBillingAccountContext account, CancellationToken cancellationToken,
             int? anchorItemId = null, int? beforeItemId = null) =>
-            Task.FromResult(new PageDto<TaskListItemDto>([], null, "items", 0));
+            ReadItems?.Invoke() ?? Task.FromResult(new PageDto<TaskListItemDto>([], null, "items", 0));
     }
 }

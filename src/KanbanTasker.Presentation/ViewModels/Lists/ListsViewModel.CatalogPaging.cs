@@ -106,6 +106,7 @@ public sealed partial class ListsViewModel
         }
         _catalogOwner = owner;
         _catalogCapabilityConfirmed = false;
+        var initialInteraction = CaptureInteractionContext();
         bool supported;
         try
         {
@@ -128,8 +129,9 @@ public sealed partial class ListsViewModel
         await ResetListCatalogAsync();
         if (CaptureCatalogOwner() != owner || CatalogPages.HasError) return true;
         // Keep the selected list and its editor, even when search places it outside the catalog page.
-        if (CurrentList is null && CatalogPages.Items.FirstOrDefault() is { } first)
-            await SelectCatalogListAsync(first.Id);
+        if (CurrentList is null && !IsEditorOpen && _listSelectionRequest is null && IsInteractionCurrent(initialInteraction)
+            && CatalogPages.Items.FirstOrDefault() is { } first)
+            await SelectCatalogListCoreAsync(first.Id, initialSelection: true);
         else
             await RefreshItemsAsync();
         return true;
@@ -212,10 +214,15 @@ public sealed partial class ListsViewModel
             await SelectCatalogListAsync(first.Id);
     }
 
-    public async Task<bool> SelectCatalogListAsync(int listId)
+    public Task<bool> SelectCatalogListAsync(int listId) =>
+        SelectCatalogListCoreAsync(listId, initialSelection: false);
+
+    private async Task<bool> SelectCatalogListCoreAsync(int listId, bool initialSelection)
     {
         if (!UsesCatalogPaging || !_catalogCapabilityConfirmed || CaptureCatalogOwner() is not { } owner || CatalogReader is null) return false;
-        var generation = ++_listSelectionGeneration;
+        // Initial hydration belongs to the current visit. Only an explicit choice supersedes its link.
+        if (!initialSelection) _listSelectionGeneration++;
+        var generation = _listSelectionGeneration;
         var editorGeneration = _editorGeneration;
         var request = CancellationTokenSource.CreateLinkedTokenSource(_catalogLifetime.Token);
         Interlocked.Exchange(ref _listSelectionRequest, request)?.Cancel();
@@ -231,7 +238,8 @@ public sealed partial class ListsViewModel
             {
                 if (generation != _listSelectionGeneration || editorGeneration != _editorGeneration) throw new OperationCanceledException();
                 if (CurrentList?.Id == listId) return; // Do not replace an in-progress editor draft.
-                CloseEditor();
+                // Hydrating the first row on entry must not invalidate this visit's pending item link.
+                if (!initialSelection) CloseEditor();
                 Lists.Clear();
                 var detail = ToEditableList(metadata);
                 Lists.Add(detail);
@@ -239,8 +247,9 @@ public sealed partial class ListsViewModel
                 try { CurrentList = detail; }
                 finally { _suppressItemRefresh = false; }
             });
+            var selection = CaptureInteractionContext();
             await RefreshItemsAsync();
-            return true;
+            return IsInteractionCurrent(selection);
         }
         catch (OperationCanceledException) { return false; }
         catch (Exception)

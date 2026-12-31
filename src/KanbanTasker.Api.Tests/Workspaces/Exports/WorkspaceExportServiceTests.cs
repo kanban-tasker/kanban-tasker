@@ -297,8 +297,31 @@ public sealed class WorkspaceExportServiceTests
         }
     }
 
+    [Fact]
+    public async Task CallerOwnedWeakTransactionKeepsTaskChildrenInOneStatement()
+    {
+        using var factory = new TestDbFactory();
+        await SeedExportGraphAsync(factory);
+        await using var writer = factory.CreateDbContext();
+        var row = await writer.Tasks.SingleAsync();
+        var hook = new AfterParentRead();
+        await using var reader = new KanbanDbContext(new DbContextOptionsBuilder<KanbanDbContext>()
+            .UseSqlite(writer.Database.GetConnectionString()).AddInterceptors(hook).Options);
+        await reader.Database.OpenConnectionAsync();
+        var connection = (SqliteConnection)reader.Database.GetDbConnection();
+        await using var transaction = connection.BeginTransaction(System.Data.IsolationLevel.ReadUncommitted, deferred: true);
+        await using var outer = await reader.Database.UseTransactionAsync(transaction);
+
+        var export = Assert.Single(await TaskGraphReads.ExportAsync(reader, [row.BoardId], CancellationToken.None));
+        Assert.Equal(1, hook.ReaderCount);
+        Assert.Equal("Exported task", export.Title);
+        Assert.Single(export.Steps);
+        Assert.Same(outer, reader.Database.CurrentTransaction);
+    }
+
     private sealed class AfterParentRead : DbCommandInterceptor
     {
+        public int ReaderCount { get; private set; }
         private int _reads;
         public Func<Task>? Run { private get; set; }
 
@@ -306,6 +329,7 @@ public sealed class WorkspaceExportServiceTests
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
+            ReaderCount++;
             if (Run is { } run && ++_reads == 2)
             {
                 _reads = 0;

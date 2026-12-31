@@ -178,6 +178,39 @@ public sealed class LegacyKanbanMigrationServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_ClosedWalSourceRemainsAStandaloneFileOnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        await using var fixture = await LegacyMigrationFixture.CreateAsync();
+        var path = await fixture.CreateLegacyDatabaseAsync();
+        await using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode=WAL";
+            Assert.Equal("wal", await command.ExecuteScalarAsync());
+            command.CommandText = "UPDATE tblTasks SET Title = 'Saved before closing'";
+            await command.ExecuteNonQueryAsync();
+        }
+        Assert.False(File.Exists(path + "-wal"));
+        Assert.False(File.Exists(path + "-shm"));
+        var bytes = await File.ReadAllBytesAsync(path);
+
+        var service = new LegacyKanbanMigrationService(fixture.Factory, fixture.DataPaths);
+        var imported = await service.ImportAsync(path);
+
+        Assert.True(imported.Success, imported.Message);
+        Assert.Equal(1, imported.TasksImported);
+        Assert.Equal(new[] { "Saved before closing" }, await ReadLegacyTitlesAsync(imported.LegacyBackupPath));
+        Assert.False(File.Exists(imported.LegacyBackupPath + "-wal"));
+        Assert.False(File.Exists(imported.LegacyBackupPath + "-shm"));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.False(File.Exists(path + "-wal"));
+        Assert.False(File.Exists(path + "-shm"));
+    }
+
+    [Fact]
     public async Task ImportAsync_InvalidSourceDoesNotPublishBackupOrChangeCurrentDatabase()
     {
         await using var fixture = await LegacyMigrationFixture.CreateAsync();
