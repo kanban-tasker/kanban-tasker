@@ -96,7 +96,7 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
 
     private async Task LoadTagsAsync()
     {
-        if (await TryLoadPagedTagsAsync()) return;
+        if (_isClosed || await TryLoadPagedTagsAsync()) return;
         var selectedNames = _loaded
             ? SelectedNames.ToHashSet(StringComparer.OrdinalIgnoreCase)
             : _initialNames;
@@ -114,6 +114,8 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
                     _legacyDelete = (id, token) => _catalogService.DeleteTagAsync(_workspaceId, id, token);
             }
             var tags = await _catalogService.GetTagsAsync(_workspaceId, _dialogToken);
+            // An in-flight local read can finish after the dialog closes.
+            _dialogToken.ThrowIfCancellationRequested();
             _allItems.Clear();
             foreach (var tag in tags.OrderBy(tag => tag.Name, StringComparer.OrdinalIgnoreCase))
             {
@@ -140,6 +142,7 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
         }
         catch (Exception ex)
         {
+            if (_isClosed) return;
             _loadFailed = true;
             RetryButton.Visibility = Visibility.Visible;
             StatusText.Text = SafeMessage(ex, "Tags could not be loaded. Try again.");
