@@ -47,7 +47,7 @@ public partial class BoardsViewModel
         set
         {
             if (SetProperty(ref _boardSearchText, value ?? string.Empty) && UsesBoardPaging)
-                QueueBoardQuery();
+                _ = UiTask.ObserveAsync(QueueBoardQueryAsync());
         }
     }
 
@@ -149,7 +149,7 @@ public partial class BoardsViewModel
         PublishBoardPages();
     }
 
-    private async void QueueBoardQuery()
+    private async Task QueueBoardQueryAsync()
     {
         if (_workspaceSelectionService.CurrentWorkspaceId is not int workspace) return;
         var delay = new CancellationTokenSource();

@@ -399,7 +399,7 @@ public sealed partial class KanbanApiClient
         }
         catch
         {
-            transferCancellation.Cancel();
+            await transferCancellation.CancelAsync().ConfigureAwait(false);
             try
             {
                 await Task.WhenAll(inFlight).ConfigureAwait(false);

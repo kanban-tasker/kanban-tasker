@@ -1588,7 +1588,7 @@ public sealed partial class KanbanSchedulerControl : UserControl
             parts.Add($"Repeats {FormatRecurrence(occurrence)}");
         }
 
-        return parts.Count == 0 ? string.Empty : $"  ({string.Join("; ", parts)})";
+        return $"  ({string.Join("; ", parts)})";
     }
 
     private static string FormatRecurrence(ScheduleOccurrenceDto occurrence)

@@ -69,13 +69,7 @@ public sealed class WorkspaceExportService(
             .OrderBy(board => board.Name)
             .ToListAsync(cancellationToken);
         var boardIds = boards.Select(board => board.Id).ToList();
-        var tasks = await db.Tasks.AsNoTracking()
-            .Include(task => task.Steps)
-            .Include(task => task.ActivityEntries)
-            .Include(task => task.NoteVersions)
-            .Include(task => task.BlockingDependencies)
-            .Where(task => boardIds.Contains(task.BoardId))
-            .ToListAsync(cancellationToken);
+        var tasks = await TaskGraphReads.ExportAsync(db, boardIds, cancellationToken);
         var taskIds = tasks.Select(task => task.Id).ToList();
         var lists = await db.Lists.AsNoTracking()
             .Where(list => list.WorkspaceId == workspaceId)

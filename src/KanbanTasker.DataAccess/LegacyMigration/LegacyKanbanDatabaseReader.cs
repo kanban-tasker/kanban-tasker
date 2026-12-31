@@ -71,7 +71,8 @@ internal sealed class LegacyKanbanDatabaseReader
     private static HashSet<string> GetColumns(SqliteConnection connection, string tableName)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = $"PRAGMA table_info({tableName})";
+        command.CommandText = "SELECT name FROM pragma_table_info(@table)";
+        command.Parameters.AddWithValue("@table", tableName);
         using var reader = command.ExecuteReader();
         var actual = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (reader.Read())

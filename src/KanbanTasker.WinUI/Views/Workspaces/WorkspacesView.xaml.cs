@@ -393,7 +393,7 @@ public sealed partial class WorkspacesView : Page
                 var completed = await Task.WhenAny(dialogTask, Task.Delay(750, cancellation.Token));
                 if (completed == dialogTask)
                 {
-                    cancellation.Cancel();
+                    await cancellation.CancelAsync();
                     await _apiClient.CancelWorkspaceExportAsync(job.Id);
                     return;
                 }

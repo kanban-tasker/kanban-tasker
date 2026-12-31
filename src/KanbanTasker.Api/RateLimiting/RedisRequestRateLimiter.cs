@@ -16,7 +16,7 @@ internal sealed class RedisRequestRateLimiter(
     public async ValueTask<RateLimitDecision> AcquireAsync(RateLimitRequest request, CancellationToken cancellationToken)
     {
         Validate(request.Rule);
-        if (!Regex.IsMatch(request.CallerDigest, "^[a-f0-9]{64}$", RegexOptions.CultureInvariant))
+        if (!Regex.IsMatch(request.CallerDigest, "^[a-f0-9]{64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
         {
             throw new ArgumentException("Rate-limit caller must be a normalized digest.", nameof(request));
         }
@@ -73,7 +73,7 @@ internal sealed class RedisRequestRateLimiter(
 
     private void Validate(RateLimitRule rule)
     {
-        if (!Regex.IsMatch(rule.Name, "^[a-z0-9_-]{1,64}$", RegexOptions.CultureInvariant) ||
+        if (!Regex.IsMatch(rule.Name, "^[a-z0-9_-]{1,64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)) ||
             rule.PermitLimit < 1 || rule.Window < TimeSpan.FromMilliseconds(1) || rule.Window > recoveryWindow || rule.QueueLimit != 0)
         {
             throw new InvalidOperationException("Redis policies require a bounded window, positive allowance and zero request queue.");

@@ -108,7 +108,7 @@ namespace KanbanTasker.Presentation.ViewModels
             {
                 if (SetProperty(ref _workspaceSwitcherSearchText, value))
                 {
-                    if (UsesPagedWorkspaceSwitcher) QueueSwitcherQuery();
+                    if (UsesPagedWorkspaceSwitcher) _ = UiTask.ObserveAsync(QueueSwitcherQueryAsync());
                     else ApplyWorkspaceSwitcherFilter();
                 }
             }
@@ -171,7 +171,7 @@ namespace KanbanTasker.Presentation.ViewModels
         {
             if (UsesPagedWorkspaceSwitcher)
             {
-                QueueSwitcherQuery();
+                _ = UiTask.ObserveAsync(QueueSwitcherQueryAsync());
                 OnPropertyChanged(nameof(ShowWorkspaceSwitcherSearch));
                 OnPropertyChanged(nameof(WorkspaceSwitcherHeading));
                 OnPropertyChanged(nameof(WorkspaceSwitcherDescription));

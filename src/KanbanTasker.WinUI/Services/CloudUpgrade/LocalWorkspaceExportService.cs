@@ -120,7 +120,7 @@ public sealed class LocalWorkspaceExportService(
             using (var archive = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
             {
                 var manifestEntry = archive.CreateEntry("workspace.json", CompressionLevel.Optimal);
-                await using (var manifestStream = manifestEntry.Open())
+                await using (var manifestStream = await manifestEntry.OpenAsync(cancellationToken))
                 {
                     await JsonSerializer.SerializeAsync(manifestStream, manifest, cancellationToken: cancellationToken);
                 }
@@ -137,7 +137,7 @@ public sealed class LocalWorkspaceExportService(
 
                     await using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
                     var entry = archive.CreateEntry(WorkspacePackageContents.AttachmentPath(attachment), CompressionLevel.Optimal);
-                    await using var output = entry.Open();
+                    await using var output = await entry.OpenAsync(cancellationToken);
                     using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                     var buffer = new byte[81920];
                     long copied = 0;
@@ -198,14 +198,7 @@ public sealed class LocalWorkspaceExportService(
                 .OrderBy(board => board.Name)
                 .ToListAsync(cancellationToken);
             var boardIds = boards.Select(board => board.Id).ToList();
-            var tasks = await db.Tasks.AsNoTracking()
-                .Include(task => task.Steps)
-                .Include(task => task.ActivityEntries)
-                .Include(task => task.NoteVersions)
-                .Include(task => task.BlockingDependencies)
-                .Where(task =>
-                    boardIds.Contains(task.BoardId))
-                .ToListAsync(cancellationToken);
+            var tasks = await TaskGraphReads.ExportAsync(db, boardIds, cancellationToken);
             var taskIds = tasks.Select(task => task.Id).ToList();
             var lists = await db.Lists.AsNoTracking()
                 .Where(list => list.WorkspaceId == workspaceId)

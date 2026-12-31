@@ -440,7 +440,7 @@ public sealed class BillingCheckoutReturnCoordinator : IBillingCheckoutPresentat
                     timeout.Token, new ClientBillingAccountContext(account.Id, account.Attempt!.Generation))
                     .WaitAsync(TimeSpan.FromSeconds(15), _clock, cancellationToken);
             }
-            finally { timeout.Cancel(); }
+            finally { await timeout.CancelAsync(); }
             if (!IsCurrent(account, cancellationToken)) return;
             if (!response.Fulfilled)
             {

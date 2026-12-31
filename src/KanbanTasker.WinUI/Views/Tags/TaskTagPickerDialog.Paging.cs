@@ -30,7 +30,7 @@ public sealed partial class TaskTagPickerDialog
 
             if (!_tagProfileResolved)
             {
-                var session = await factory.OpenTagSessionAsync(_workspaceId, _lifetime.Token);
+                var session = await factory.OpenTagSessionAsync(_workspaceId, _dialogToken);
 
                 if (_isClosed)
                 {
@@ -189,7 +189,7 @@ public sealed partial class TaskTagPickerDialog
         SetBusy(true);
         try
         {
-            if (await _tagPicker.ApplyAsync(_lifetime.Token) && !_isClosed && _tagSession?.IsCurrent == true)
+            if (await _tagPicker.ApplyAsync(_dialogToken) && !_isClosed && _tagSession?.IsCurrent == true)
             {
                 _confirmedPagedSelection = _tagPicker.CaptureConfirmedSelection();
                 _catalogChangedNotifier.NotifyChanged(_workspaceId);

@@ -291,7 +291,7 @@ public sealed partial class WorkspacePackageExportService(
         using var bounded = new ExportPackageWriteStream(file, WorkspaceLifecycleOptions.MaximumExportPackageBytes);
         using var archive = new ZipArchive(bounded, ZipArchiveMode.Create, leaveOpen: true);
         var manifestEntry = archive.CreateEntry("workspace.json", CompressionLevel.Optimal);
-        await using (var manifestStream = manifestEntry.Open())
+        await using (var manifestStream = await manifestEntry.OpenAsync(cancellationToken))
         {
             await JsonSerializer.SerializeAsync(manifestStream, manifest, JsonOptions, cancellationToken);
         }
@@ -319,7 +319,7 @@ public sealed partial class WorkspacePackageExportService(
             var download = await attachmentStorage.OpenReadAsync(attachment.BlobName, cancellationToken);
             await using var input = download.Content;
             var entry = archive.CreateEntry(WorkspacePackageContents.AttachmentPath(attachmentFiles[attachment.Id]), CompressionLevel.Optimal);
-            await using var output = entry.Open();
+            await using var output = await entry.OpenAsync(cancellationToken);
             using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = new byte[81920];
             long copied = 0;

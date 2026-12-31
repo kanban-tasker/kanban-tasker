@@ -57,7 +57,7 @@ public sealed partial class WorkspacesViewModel
         };
     }
 
-    private async void QueuePagedQuery()
+    private async Task QueuePagedQueryAsync()
     {
         var delay = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref _queryDelay, delay);

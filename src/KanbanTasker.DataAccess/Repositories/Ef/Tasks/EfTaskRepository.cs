@@ -18,6 +18,7 @@ public sealed class EfTaskRepository(
     public List<TaskDto> GetAll(bool includeDetails)
     {
         using var db = dbContextFactory.CreateDbContext();
+        using var snapshot = includeDetails ? TaskGraphReads.BeginRead(db) : null;
         return QueryTasks(db, includeDetails)
             .OrderBy(task => task.BoardId)
             .ThenBy(task => task.Category)
@@ -31,6 +32,7 @@ public sealed class EfTaskRepository(
     public List<TaskDto> Search(TaskSearchOptions options, bool includeDetails)
     {
         using var db = dbContextFactory.CreateDbContext();
+        using var snapshot = includeDetails ? TaskGraphReads.BeginRead(db) : null;
         var query = QueryTasks(db, includeDetails);
 
         if (!options.IncludeArchived)
@@ -91,6 +93,7 @@ public sealed class EfTaskRepository(
     public TaskDto? Get(int id, bool includeDetails)
     {
         using var db = dbContextFactory.CreateDbContext();
+        using var snapshot = includeDetails ? TaskGraphReads.BeginRead(db) : null;
         return QueryTasks(db, includeDetails).SingleOrDefault(task => task.Id == id)?.ToDto();
     }
 
@@ -214,7 +217,7 @@ public sealed class EfTaskRepository(
             .Where(task => task.Board != null && task.Board.WorkspaceId == workspaceId);
         if (includeDetails)
         {
-            query = query
+            query = query.AsSplitQuery()
                 .Include(task => task.Board)
                 .Include(task => task.Attachments)
                 .Include(task => task.Steps)

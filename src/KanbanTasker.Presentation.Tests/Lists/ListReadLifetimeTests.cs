@@ -1,0 +1,162 @@
+using System.Reflection;
+using KanbanTasker.Presentation.Services;
+using KanbanTasker.Presentation.ViewModels;
+using KanbanTasker.Shared.Dto;
+using KanbanTasker.Shared.Models;
+using KanbanTasker.Shared.Services;
+using Xunit;
+
+namespace KanbanTasker.Presentation.Tests;
+
+public sealed partial class ListsViewModelTagTests
+{
+    [Theory]
+    [InlineData("open")]
+    [InlineData("legacy")]
+    [InlineData("selection")]
+    public async Task DisposeCancelsTagReadsAndDiscardsLateColors(string stage)
+    {
+        var item = new TaskListItemDto { Id = 10, ListId = 1, Title = "Release", Tags = "Design" };
+        var lists = new FakeListServices(item);
+        var catalog = new DelayedTagCatalog();
+        var subject = new ListsViewModel(lists, new FakeBoardServices(), new FakeWorkspaceSelectionService(), catalog);
+        await subject.InitializeAsync();
+        subject.OpenItemEditor(item);
+        Assert.Equal("#22C55E", Assert.Single(subject.EditorItemTagChips).ColorHex);
+        var itemReads = lists.ItemReadCount;
+
+        catalog.DelayAt = stage;
+        var refresh = subject.RefreshTagCatalogAsync();
+        await catalog.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(catalog.PendingToken.IsCancellationRequested);
+        subject.Dispose();
+        catalog.Release.SetResult();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(catalog.PendingToken.IsCancellationRequested);
+        Assert.Equal(stage == "open" ? 1 : 2, catalog.ColorReads);
+        Assert.Equal(stage == "selection", catalog.SessionDisposed);
+        Assert.Equal(itemReads, lists.ItemReadCount);
+        Assert.Equal("#22C55E", Assert.Single(subject.EditorItemTagChips).ColorHex);
+    }
+
+    [Theory]
+    [InlineData("page")]
+    [InlineData("selection")]
+    public async Task DisposedListDoesNotPublishACompletedPageOrTagRead(string stage)
+    {
+        var session = DispatchProxy.Create<IBackendSessionService, WorkspacesViewModelTests.SessionProxy>();
+        var state = (WorkspacesViewModelTests.SessionProxy)(object)session;
+        var catalog = new DelayedTagCatalog();
+        var reader = new ItemReader();
+        var subject = new ListsViewModel(reader.LegacyLists, new FakeBoardServices(),
+            new FakeWorkspaceSelectionService(), catalog, reader, session);
+        await subject.InitializeAsync();
+        catalog.DelayAt = stage;
+        reader.Read = async (_, _) =>
+        {
+            await catalog.DelayAsync("page", default);
+            return new PageDto<TaskListItemDto>([new() { Id = 2, ListId = 1, Tags = "Design" }], null, "v2", 1);
+        };
+
+        var refresh = subject.RefreshItemPagesCommand.ExecuteAsync(null);
+        await catalog.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        subject.Dispose();
+        var commitsAfterDisposal = 0;
+        state.BeforeCommit = () => commitsAfterDisposal++;
+        catalog.Release.SetResult();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(0, commitsAfterDisposal);
+        Assert.Empty(subject.ItemPages.Items);
+    }
+
+    [Theory]
+    [InlineData("boards", 0)]
+    [InlineData("columns", 0)]
+    [InlineData("copy", 1)]
+    public async Task DisposeStopsDestinationLookupButLetsStartedCopyFinish(string stage, int expectedCopies)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        void Pause()
+        {
+            entered.SetResult();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
+        }
+
+        var item = new TaskListItemDto { Id = 10, ListId = 1, Title = "Copy source" };
+        var lists = new FakeListServices(item) { BeforeConvert = stage == "copy" ? Pause : null };
+        var boards = new FakeBoardServices
+        {
+            Boards = [new BoardDto { Id = 7 }],
+            Columns = [new ColumnDto { ColumnName = "Backlog" }],
+            BeforeRead = stage == "boards" ? Pause : null,
+            BeforeColumns = stage == "columns" ? Pause : null
+        };
+        var subject = CreateSubject(lists, new FakeTagCatalogService(), boards);
+        await subject.InitializeAsync();
+        var originalStatus = subject.StatusText;
+        var copy = subject.ConvertItemToTaskAsync(item);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        subject.Dispose();
+        release.Set();
+        await copy.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(expectedCopies, lists.CopyCount);
+        Assert.Equal(originalStatus, subject.StatusText);
+        Assert.False(subject.IsBusy);
+    }
+
+    private sealed class DelayedTagCatalog : IWorkspaceTagCatalogService, IClientTagCatalogSessionFactory, IClientTagCatalogSession
+    {
+        public string? DelayAt { get; set; }
+        public TaskCompletionSource Blocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public CancellationToken PendingToken { get; private set; }
+        public int ColorReads { get; private set; }
+        public int WorkspaceId => 5;
+        public bool SessionDisposed { get; private set; }
+        public bool IsCurrent => !SessionDisposed;
+        public void Dispose() => SessionDisposed = true;
+
+        public Task DelayAsync(string stage, CancellationToken cancellationToken)
+        {
+            if (DelayAt != stage) return Task.CompletedTask;
+            PendingToken = cancellationToken;
+            Blocked.SetResult();
+            // Simulate a backend that completes even after cancellation.
+            return Release.Task;
+        }
+
+        public async Task<IClientTagCatalogSession?> OpenTagSessionAsync(int workspaceId, CancellationToken cancellationToken = default)
+        {
+            await DelayAsync("open", cancellationToken);
+            return DelayAt == "selection" ? this : null;
+        }
+
+        public async Task<IReadOnlyList<TaskTagDto>> GetTagsAsync(int workspaceId, CancellationToken cancellationToken = default)
+        {
+            ColorReads++;
+            await DelayAsync("legacy", cancellationToken);
+            return [new TaskTagDto { Id = 1, Name = "Design", ColorHex = DelayAt is null ? "#22C55E" : "#EF4444" }];
+        }
+
+        public async Task<TagSelectionDto> ReadSelectionAsync(string names, CancellationToken cancellationToken)
+        {
+            ColorReads++;
+            await DelayAsync("selection", cancellationToken);
+            var tag = new TaskTagDto { Id = 1, WorkspaceId = WorkspaceId, Name = names, ColorHex = "#EF4444" };
+            return new("v1", [new SelectedTagDto(names, tag)]);
+        }
+
+        public Task<TaskTagDto> SaveTagAsync(int workspaceId, TaskTagDto tag, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task DeleteTagAsync(int workspaceId, int tagId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<PageDto<TaskTagDto>> ReadPageAsync(string query, PageRequest page, CancellationToken cancellationToken,
+            int? anchorTagId = null, int? beforeTagId = null) => throw new NotSupportedException();
+        public Task<TaskTagDto> SaveAsync(TaskTagDto tag, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteAsync(int tagId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

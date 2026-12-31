@@ -1,6 +1,10 @@
 using KanbanTasker.Application.Identity;
 using KanbanTasker.Application.Workspaces;
+using KanbanTasker.DataAccess;
 using KanbanTasker.DataAccess.Entities;
+using KanbanTasker.DataAccess.Repositories.Ef;
+using KanbanTasker.Shared.Services;
+using Microsoft.EntityFrameworkCore;
 
 namespace KanbanTasker.Api.Tests;
 
@@ -198,6 +202,39 @@ public sealed class WorkspaceExportServiceTests
             SortOrder = 1
         });
         await db.SaveChangesAsync();
+    }
+
+    private sealed record Scope(int? CurrentWorkspaceId) : IWorkspaceContext;
+
+    [Fact]
+    public async Task TaskGraphs_PreserveAllChildrenAndWorkspaceBoundariesAcrossSplitReads()
+    {
+        using var factory = new TestDbFactory();
+        await SeedExportGraphAsync(factory);
+        await using var db = factory.CreateDbContext();
+        var row = await db.Tasks.Include(t => t.Board).SingleAsync();
+        db.Steps.Add(new TaskStepEntity { TaskId = row.Id, Title = "Second", Position = 2 });
+        db.NoteVersions.Add(new TaskNoteVersionEntity { TaskId = row.Id, Content = "Next", Version = 2 });
+        await db.SaveChangesAsync();
+
+        var export = Assert.Single(await TaskGraphReads.ExportAsync(db, [row.BoardId], CancellationToken.None));
+        Assert.Equal(2, export.Steps.Count);
+        Assert.Equal(2, export.NoteVersions.Count);
+        Assert.Null(db.Database.CurrentTransaction);
+        var tasks = new EfTaskRepository(factory, new Scope(row.Board!.WorkspaceId));
+        var detail = Assert.Single(tasks.GetAll(true));
+        Assert.Equal(2, detail.Steps.Count);
+        Assert.Equal(2, detail.NoteVersions.Count);
+        Assert.Single(detail.Attachments);
+        Assert.Empty(tasks.Get(row.Id, false)!.Steps);
+        Assert.Null(new EfTaskRepository(factory, new Scope(-1)).Get(row.Id, true));
+
+        await using var outer = await db.Database.BeginTransactionAsync();
+        Assert.Empty(await TaskGraphReads.ExportAsync(db, [], CancellationToken.None));
+        Assert.Same(outer, db.Database.CurrentTransaction);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            TaskGraphReads.ExportAsync(db, [row.BoardId], new CancellationToken(true)));
+        Assert.Same(outer, db.Database.CurrentTransaction);
     }
 
     private sealed class FixedCurrentUserAccessor(CurrentUser currentUser) : ICurrentUserAccessor

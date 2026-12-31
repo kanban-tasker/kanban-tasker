@@ -21,7 +21,7 @@ public static class BillingReturnDestinationPolicy
         if (url.Scheme is not ("https" or "http" or PackageDefaults.Scheme or PackageDefaults.Staging)) return false;
         if (url.Scheme == "http" && url.Host is not ("localhost" or "127.0.0.1" or "[::1]")) return false;
         var rawBase = value.Split('?')[0];
-        if (rawBase.Contains('%') || Regex.IsMatch(rawBase, @"/\.{1,2}(/|$)")) return false;
+        if (rawBase.Contains('%') || Regex.IsMatch(rawBase, @"/\.{1,2}(/|$)", RegexOptions.None, TimeSpan.FromSeconds(1))) return false;
         if (!destinations.Any(destination => Uri.TryCreate(destination, UriKind.Absolute, out var allowed) &&
             string.IsNullOrEmpty(allowed.Query) && string.IsNullOrEmpty(allowed.Fragment) &&
             string.IsNullOrEmpty(allowed.UserInfo) && allowed.Scheme == url.Scheme &&
@@ -42,9 +42,9 @@ public static class BillingReturnDestinationPolicy
             var key = part[..index];
             var raw = part[(index + 1)..];
             if (!seen.Add(key) || !QueryValues.TryGetValue(key, out var pattern) ||
-                Regex.IsMatch(raw, "%(?![0-9a-fA-F]{2})")) return false;
+                Regex.IsMatch(raw, "%(?![0-9a-fA-F]{2})", RegexOptions.None, TimeSpan.FromSeconds(1))) return false;
             var decoded = Uri.UnescapeDataString(raw);
-            if (decoded.Any(c => c < 33 || c > 126) || !Regex.IsMatch(decoded, pattern)) return false;
+            if (decoded.Any(c => c < 33 || c > 126) || !Regex.IsMatch(decoded, pattern, RegexOptions.None, TimeSpan.FromSeconds(1))) return false;
         }
         return true;
     }

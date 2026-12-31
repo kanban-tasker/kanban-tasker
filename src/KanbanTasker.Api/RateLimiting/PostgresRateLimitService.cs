@@ -177,8 +177,8 @@ internal sealed class PostgresRateLimitService(ISharedRateLimitRepository store,
 
     private void Validate(RateLimitRequest request)
     {
-        if (!Regex.IsMatch(request.CallerDigest, "^[a-f0-9]{64}$", RegexOptions.CultureInvariant)
-            || !Regex.IsMatch(request.Rule.Name, "^[a-z0-9_-]{1,64}$", RegexOptions.CultureInvariant)
+        if (!Regex.IsMatch(request.CallerDigest, "^[a-f0-9]{64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1))
+            || !Regex.IsMatch(request.Rule.Name, "^[a-z0-9_-]{1,64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1))
             || request.Rule.PermitLimit < 1 || request.Rule.Window < TimeSpan.FromMilliseconds(1)
             || request.Rule.Window > recoveryWindow || request.Rule.QueueLimit != 0)
             throw new ArgumentException("Shared rate-limit rules and caller digests must be normalized and bounded.");

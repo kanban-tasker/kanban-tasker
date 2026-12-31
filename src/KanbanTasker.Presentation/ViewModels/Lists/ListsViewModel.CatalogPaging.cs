@@ -56,7 +56,7 @@ public sealed partial class ListsViewModel
 
             OnPropertyChanged(nameof(ListsEmptyTitle));
             OnPropertyChanged(nameof(ListsEmptyDescription));
-            QueueCatalogSearch();
+            _ = UiTask.ObserveAsync(QueueCatalogSearchAsync());
         }
     }
 
@@ -142,7 +142,7 @@ public sealed partial class ListsViewModel
         OnPropertyChanged(nameof(ShowListsEmptyState));
     }
 
-    private async void QueueCatalogSearch()
+    private async Task QueueCatalogSearchAsync()
     {
         if (!UsesCatalogPaging || !_catalogCapabilityConfirmed) return;
         var delay = new CancellationTokenSource();

@@ -10,12 +10,20 @@ internal static class ExternalAppReturnPage
         string.IsNullOrEmpty(uri.UserInfo) &&
         allowedReturnUrls.Any(allowed => IsExactReturnTarget(uri, allowed));
 
-    public static string Create(string target, IEnumerable<string> allowedReturnUrls)
+    public static string Create(HttpResponse response, string target, IEnumerable<string> allowedReturnUrls)
     {
         if (!CanHandle(target, allowedReturnUrls))
         {
             throw new ArgumentException("The external application return URL is not supported.", nameof(target));
         }
+
+        var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        response.Headers.CacheControl = "no-store, no-cache, max-age=0";
+        response.Headers.Pragma = "no-cache";
+        response.Headers["Referrer-Policy"] = "no-referrer";
+        response.Headers.ContentSecurityPolicy =
+            $"default-src 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; " +
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
         var encodedTarget = HtmlEncoder.Default.Encode(target);
         var jsonTarget = JsonSerializer.Serialize(target);
@@ -27,7 +35,7 @@ internal static class ExternalAppReturnPage
               <meta name="viewport" content="width=device-width, initial-scale=1">
               <meta name="robots" content="noindex,nofollow">
               <title>Returning to Kanban Tasker</title>
-              <style>
+              <style nonce="{{nonce}}">
                 :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
                 body { min-height: 100vh; margin: 0; display: grid; place-items: center; background: Canvas; color: CanvasText; }
                 main { width: min(32rem, calc(100% - 2rem)); text-align: center; }
@@ -40,7 +48,7 @@ internal static class ExternalAppReturnPage
                 <p>Kanban Tasker should open automatically. This tab will close when the browser permits it.</p>
                 <a id="open-app" href="{{encodedTarget}}">Open Kanban Tasker</a>
               </main>
-              <script>
+              <script nonce="{{nonce}}">
                 const target = {{jsonTarget}};
                 const launch = () => {
                   window.location.href = target;

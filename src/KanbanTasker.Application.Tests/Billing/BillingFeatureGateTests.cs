@@ -29,7 +29,8 @@ public sealed class BillingFeatureGateTests
             ["integrations.microsoft_todo"] = true
         });
 
-        await gate.EnsureMicrosoftTodoAllowedAsync("account-1");
+        var error = await Record.ExceptionAsync(() => gate.EnsureMicrosoftTodoAllowedAsync("account-1"));
+        Assert.Null(error);
     }
 
     [Theory]
@@ -168,7 +169,7 @@ public sealed class BillingFeatureGateTests
             ["attachments.enabled"] = false
         });
 
-        await gate.EnsureWorkspaceImportAllowedAsync(
+        var error = await Record.ExceptionAsync(() => gate.EnsureWorkspaceImportAllowedAsync(
             "account-1",
             currentWorkspaceCount: 0,
             currentBoardCount: 0,
@@ -180,7 +181,8 @@ public sealed class BillingFeatureGateTests
             incomingTaskCount: 25,
             incomingListCount: 3,
             incomingListItemCount: 30,
-            incomingAttachmentCount: 0);
+            incomingAttachmentCount: 0));
+        Assert.Null(error);
     }
 
     [Fact]

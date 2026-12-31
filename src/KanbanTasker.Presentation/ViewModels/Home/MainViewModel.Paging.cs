@@ -87,7 +87,7 @@ public partial class MainViewModel
         WorkspaceSwitcherItems.Clear();
     }
 
-    private async void QueueSwitcherQuery()
+    private async Task QueueSwitcherQueryAsync()
     {
         var delay = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref _switcherQueryDelay, delay);

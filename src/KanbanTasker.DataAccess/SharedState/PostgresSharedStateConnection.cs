@@ -42,18 +42,18 @@ public sealed class PostgresSharedStateConnection : IDisposable
         CancellationToken cancellationToken, bool acceptCompletedResultAfterDeadline = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!capacity.Wait(0))
+        if (!await capacity.WaitAsync(0, cancellationToken))
         {
             throw new SharedStateCommandRejectedException(SharedStateCommandRejection.Capacity);
         }
 
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(AsyncOperationTimeout);
         var dispatched = false;
         var completed = false;
         var leaseRegistered = false;
         try
         {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(AsyncOperationTimeout);
             T result;
             {
                 await using var connection = await OpenAsync(deadline.Token, cancellationToken);
@@ -103,16 +103,16 @@ public sealed class PostgresSharedStateConnection : IDisposable
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!capacity.Wait(0))
+        if (!await capacity.WaitAsync(0, cancellationToken))
             throw new SharedStateCommandRejectedException(SharedStateCommandRejection.Capacity);
 
-        using var deadline = new CancellationTokenSource(AsyncOperationTimeout);
-        using var acquisition = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         var dispatched = false;
         var leaseRegistered = false;
         T result;
         try
         {
+            using var deadline = new CancellationTokenSource(AsyncOperationTimeout);
+            using var acquisition = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
             await using var connection = await OpenAsync(acquisition.Token, cancellationToken);
             Interlocked.Increment(ref leased);
             leaseRegistered = true;

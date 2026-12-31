@@ -1,4 +1,6 @@
+using KanbanTasker.Presentation;
 using System;
+using System.Threading.Tasks;
 using System.Diagnostics;
 using Windows.Storage;
 using Microsoft.UI.Xaml.Data;
@@ -37,12 +39,12 @@ namespace KanbanTasker.WinUI.Converters
             var bitmapImage = new BitmapImage();
 
             // Initiate the asynchronous loading process without blocking
-            LoadImageAsync(bitmapImage, imagePath);
+            _ = UiTask.ObserveAsync(LoadImageAsync(bitmapImage, imagePath));
 
             return bitmapImage;
         }
 
-        private async void LoadImageAsync(BitmapImage bitmapImage, string imagePath)
+        private async Task LoadImageAsync(BitmapImage bitmapImage, string imagePath)
         {
             try
             {

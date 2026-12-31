@@ -35,7 +35,7 @@ public sealed class PostgresSharedStateOptions
 
     private static void RequireName(string value)
     {
-        if (!Regex.IsMatch(value, "^[A-Za-z0-9_-]{1,64}$", RegexOptions.CultureInvariant))
+        if (!Regex.IsMatch(value, "^[A-Za-z0-9_-]{1,64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
             throw new InvalidOperationException("PostgreSQL shared state requires bounded environment and deployment names.");
     }
 

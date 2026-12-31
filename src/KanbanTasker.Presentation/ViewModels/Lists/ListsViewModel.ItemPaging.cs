@@ -104,7 +104,7 @@ public sealed partial class ListsViewModel
         VisibleItemCount = 0;
     }
 
-    private async void QueueItemSearch()
+    private async Task QueueItemSearchAsync()
     {
         if (!UsesItemPaging) { await RefreshItemsAsync(); return; }
         var delay = new CancellationTokenSource();
@@ -162,7 +162,7 @@ public sealed partial class ListsViewModel
             await ItemPages.RecoverChangedWindowAsync();
         }
 
-        if (query is null || CaptureItemQuery() != query || query.Account.AccountId is not int accountId) return;
+        if (_catalogDisposed || query is null || CaptureItemQuery() != query || query.Account.AccountId is not int accountId) return;
         try
         {
             _pageSession!.CommitAccountState(accountId, query.Account.AuthenticationGeneration, () =>
@@ -174,6 +174,7 @@ public sealed partial class ListsViewModel
                 OnPropertyChanged(nameof(VisibleItemCountText));
             });
             await RefreshTagCatalogCoreAsync();
+            if (_catalogDisposed) return;
             if (CaptureItemQuery() == query)
                 _pageSession.CommitAccountState(accountId, query.Account.AuthenticationGeneration, RebuildItemGroups);
             if (CaptureItemQuery() == query && _itemWindow.Publish(ItemPages.CollectionVersion, ItemPages.Items.FirstOrDefault()?.Id))

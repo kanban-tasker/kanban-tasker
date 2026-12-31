@@ -22,6 +22,7 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
     private readonly ObservableCollection<TaskTagPickerItem> _allItems = [];
     private readonly ObservableCollection<TaskTagPickerItem> _visibleItems = [];
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly CancellationToken _dialogToken;
     private Func<int, CancellationToken, Task>? _legacyDelete;
     private IDisposable? _deleteOwner;
     private readonly HashSet<string> _deletedNames = new(StringComparer.OrdinalIgnoreCase);
@@ -39,6 +40,7 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
         int workspaceId,
         IEnumerable<string> selectedNames)
     {
+        _dialogToken = _lifetime.Token;
         InitializeComponent();
         _catalogService = catalogService;
         _catalogChangedNotifier = catalogChangedNotifier;
@@ -111,7 +113,7 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
                 else
                     _legacyDelete = (id, token) => _catalogService.DeleteTagAsync(_workspaceId, id, token);
             }
-            var tags = await _catalogService.GetTagsAsync(_workspaceId, _lifetime.Token);
+            var tags = await _catalogService.GetTagsAsync(_workspaceId, _dialogToken);
             _allItems.Clear();
             foreach (var tag in tags.OrderBy(tag => tag.Name, StringComparer.OrdinalIgnoreCase))
             {
@@ -133,7 +135,7 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
             _loaded = true;
             ApplyFilter();
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (_dialogToken.IsCancellationRequested)
         {
         }
         catch (Exception ex)
@@ -230,8 +232,8 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
         SetBusy(true);
         try
         {
-            if (_tagSession is { } session) await session.DeleteAsync(tag.Id, _lifetime.Token);
-            else if (_legacyDelete is { } delete) await delete(tag.Id, _lifetime.Token);
+            if (_tagSession is { } session) await session.DeleteAsync(tag.Id, _dialogToken);
+            else if (_legacyDelete is { } delete) await delete(tag.Id, _dialogToken);
             else throw new InvalidOperationException("The workspace tag list is unavailable.");
             _deletedNames.Add(tag.Name);
             _initialNames.Remove(tag.Name);
@@ -350,11 +352,11 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
                     item.Tag = await _catalogService.SaveTagAsync(
                         _workspaceId,
                         new TaskTagDto { Name = item.Tag.Name, ColorHex = DefaultTagColor },
-                        _lifetime.Token);
+                        _dialogToken);
                 }
                 catch
                 {
-                    var current = await _catalogService.GetTagsAsync(_workspaceId, _lifetime.Token);
+                    var current = await _catalogService.GetTagsAsync(_workspaceId, _dialogToken);
                     var existing = current.FirstOrDefault(tag =>
                         tag.Name.Equals(item.Tag.Name, StringComparison.OrdinalIgnoreCase));
                     if (existing == null)
@@ -369,7 +371,7 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
             _catalogChangedNotifier.NotifyChanged(_workspaceId);
             args.Cancel = false;
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (_dialogToken.IsCancellationRequested)
         {
         }
         catch (Exception ex)
@@ -419,9 +421,11 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
 
     private void TaskTagPickerDialog_Closed(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
+        if (_isClosed) return;
         _isClosed = true;
         _tagViewport?.Unloaded();
-        _lifetime.Cancel();
+        try { _lifetime.Cancel(); }
+        finally { _lifetime.Dispose(); }
         _catalogChangedNotifier.CatalogChanged -= CatalogChangedNotifier_CatalogChanged;
         _deleteOwner?.Dispose();
         _tagPicker.Dispose();

@@ -376,13 +376,6 @@ public sealed class MicrosoftTodoController(
             return Redirect(target);
         }
 
-        Response.Headers.CacheControl = "no-store, no-cache, max-age=0";
-        Response.Headers.Pragma = "no-cache";
-        Response.Headers.Append("Referrer-Policy", "no-referrer");
-        Response.Headers.Append(
-            "Content-Security-Policy",
-            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; " +
-            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-        return Content(ExternalAppReturnPage.Create(target, allowedReturnUrls), "text/html; charset=utf-8");
+        return Content(ExternalAppReturnPage.Create(Response, target, allowedReturnUrls), "text/html; charset=utf-8");
     }
 }

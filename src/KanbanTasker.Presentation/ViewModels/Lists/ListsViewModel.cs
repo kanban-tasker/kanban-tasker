@@ -200,7 +200,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _searchQuery, value))
             {
-                QueueItemSearch();
+                _ = UiTask.ObserveAsync(QueueItemSearchAsync());
             }
         }
     }
@@ -509,7 +509,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 }
 
                 await RefreshTagCatalogCoreAsync();
-                if (!CurrentRead()) return;
+                if (_catalogDisposed || !CurrentRead()) return;
                 if (await TryLoadListCatalogAsync()) return;
                 if (!CurrentRead()) return;
                 var selectedId = CurrentList?.Id;
@@ -879,7 +879,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     private async Task<bool> TryCopyItemToTaskAsync(TaskListItemDto item)
     {
-        if (IsBusy || HasUncertainMutation || CurrentList == null || item.Id <= 0 || item.ListId != CurrentList.Id)
+        if (_catalogDisposed || IsBusy || HasUncertainMutation || CurrentList == null || item.Id <= 0 || item.ListId != CurrentList.Id)
         {
             return false;
         }
@@ -899,8 +899,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             try
             {
                 var destination = await GetCopyDestinationAsync(listId, workspaceId, localBoards);
-                if (destination == null) return;
+                if (destination == null || !IsCopyContextCurrent(listId, workspaceId)) return;
 
+                // Only the destination reads are cancellable. Let an initiated write finish.
                 var result = await Task.Run(() => localScope.ConvertItemToTask(
                     listId, itemId, destination.Value.BoardId, destination.Value.ColumnName));
                 if (!IsCopyContextCurrent(listId, workspaceId)) return;
@@ -923,22 +924,31 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     private async Task<(int BoardId, string? ColumnName)?> GetCopyDestinationAsync(int listId, int? workspaceId, IBoardServices localBoards)
     {
+        if (!IsCopyContextCurrent(listId, workspaceId)) return null;
+        var cancellationToken = _catalogLifetime.Token;
         // The shared local/cloud service contract is synchronous. Never start its
         // HTTP awaits on the dispatcher and then block that same dispatcher.
-        var board = await Task.Run(() => localBoards.GetBoards().FirstOrDefault());
-        if (!IsCopyContextCurrent(listId, workspaceId)) return null;
-        if (board == null)
+        try
         {
-            StatusText = "Create a board before copying a list item to a task.";
+            var board = await Task.Run(() => localBoards.GetBoards().FirstOrDefault(), cancellationToken);
+            if (!IsCopyContextCurrent(listId, workspaceId)) return null;
+            if (board == null)
+            {
+                StatusText = "Create a board before copying a list item to a task.";
+                return null;
+            }
+
+            var column = await Task.Run(() => localBoards.GetColumns(board.Id).FirstOrDefault()?.ColumnName, cancellationToken);
+            return IsCopyContextCurrent(listId, workspaceId) ? (board.Id, column) : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
             return null;
         }
-
-        var column = await Task.Run(() => localBoards.GetColumns(board.Id).FirstOrDefault()?.ColumnName);
-        return IsCopyContextCurrent(listId, workspaceId) ? (board.Id, column) : null;
     }
 
     private bool IsCopyContextCurrent(int listId, int? workspaceId) =>
-        !UsesItemPaging && CurrentList?.Id == listId && CurrentWorkspaceId == workspaceId;
+        !_catalogDisposed && !UsesItemPaging && CurrentList?.Id == listId && CurrentWorkspaceId == workspaceId;
 
     public async Task ArchiveEditorAsync()
     {
@@ -1039,7 +1049,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     public async Task RefreshTagCatalogAsync()
     {
         await RefreshTagCatalogCoreAsync();
-        await RefreshItemsAsync();
+        if (!_catalogDisposed) await RefreshItemsAsync();
     }
 
     private async Task RefreshItemsAsync()
@@ -1105,11 +1115,12 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     private async Task RefreshTagCatalogCoreAsync()
     {
+        if (_catalogDisposed) return;
         var workspaceId = CurrentWorkspaceId;
         var refreshVersion = Interlocked.Increment(ref _refreshTagCatalogVersion);
         var tagAccount = _pageSession is null ? null : new ClientBillingAccountContext(
             _pageSession.GetRememberedUser()?.Id, _pageSession.AuthenticationGeneration);
-        bool Current() => refreshVersion == _refreshTagCatalogVersion && CurrentWorkspaceId == workspaceId
+        bool Current() => !_catalogDisposed && refreshVersion == _refreshTagCatalogVersion && CurrentWorkspaceId == workspaceId
             && (tagAccount is null || _pageSession!.GetRememberedUser()?.Id == tagAccount.AccountId
                 && _pageSession.AuthenticationGeneration == tagAccount.AuthenticationGeneration);
         if (workspaceId is not > 0)
@@ -1146,13 +1157,17 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         KanbanTasker.Presentation.Services.IClientTagCatalogSession? tagSession = null;
         try
         {
+            var cancellationToken = _catalogLifetime.Token;
             if (_workspaceTagCatalogService is KanbanTasker.Presentation.Services.IClientTagCatalogSessionFactory factory)
-                tagSession = await factory.OpenTagSessionAsync(workspaceId.Value);
+            {
+                tagSession = await factory.OpenTagSessionAsync(workspaceId.Value, cancellationToken);
+                if (!Current()) return;
+            }
             var tags = tagSession is null
-                ? await _workspaceTagCatalogService.GetTagsAsync(workspaceId.Value)
+                ? await _workspaceTagCatalogService.GetTagsAsync(workspaceId.Value, cancellationToken)
                 : await KanbanTasker.Presentation.Paging.SelectedTagBatchReader.ReadAsync(
                     _visibleItems.SelectMany(item => SplitTags(item.Tags)).Concat(SplitTags(EditorItemTags)),
-                    workspaceId.Value, tagSession.ReadSelectionAsync, CancellationToken.None);
+                    workspaceId.Value, tagSession.ReadSelectionAsync, cancellationToken);
             if (!Current())
             {
                 return;

@@ -44,7 +44,7 @@ public sealed partial class WorkspacesViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _searchText, value))
             {
-                if (UsesPagedCatalog) QueuePagedQuery();
+                if (UsesPagedCatalog) _ = UiTask.ObserveAsync(QueuePagedQueryAsync());
                 else ApplyFilter();
             }
         }
@@ -57,7 +57,7 @@ public sealed partial class WorkspacesViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _showArchived, value))
             {
-                if (UsesPagedCatalog) QueuePagedQuery();
+                if (UsesPagedCatalog) _ = UiTask.ObserveAsync(QueuePagedQueryAsync());
                 else ApplyFilter();
                 OnPropertyChanged(nameof(ActiveTabSelected));
                 OnPropertyChanged(nameof(ArchivedTabSelected));
