@@ -57,6 +57,7 @@ public sealed class EfTaskRepository(
 
         if (!string.IsNullOrWhiteSpace(options.Query))
         {
+            var scope = query;
             var needle = options.Query.Trim();
             query = query.Where(task =>
                 task.Title.Contains(needle) ||
@@ -67,6 +68,15 @@ public sealed class EfTaskRepository(
                 task.Attachments.Any(attachment => attachment.FileName.Contains(needle)) ||
                 task.Steps.Any(step => step.Title.Contains(needle)) ||
                 task.NoteVersions.Any(note => note.Content.Contains(needle)));
+
+            if (snapshot is not null && db.Database.IsSqlite())
+            {
+                // Search once per snapshot. Pass all matching IDs as one SQLite JSON parameter
+                // so each collection read avoids rescanning the text and related records.
+                var ids = query.Select(task => task.Id).ToArray();
+                if (ids.Length == 0) return [];
+                query = scope.Where(task => EF.Parameter(ids).Contains(task.Id));
+            }
         }
 
         if (!db.Database.IsSqlite())

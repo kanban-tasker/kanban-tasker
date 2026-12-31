@@ -58,9 +58,12 @@ public sealed partial class ListsViewModelTagTests
         Assert.True(model.HasLoadError);
         Assert.DoesNotContain(diagnostic, model.LoadErrorMessage);
         Assert.False(model.IsEditorOpen);
+        var error = model.LoadErrorMessage;
         reader.ReadDetail = null;
+        await model.RefreshAsync();
         Assert.NotNull(await model.SelectListItemForOpenAsync(99, 27));
         Assert.False(model.HasLoadError);
+        Assert.NotEqual(error, model.StatusText);
     }
 
     [Theory]
@@ -138,11 +141,16 @@ public sealed partial class ListsViewModelTagTests
         Assert.False(model.IsEditorOpen);
     }
 
-    [Fact]
-    public async Task LinkedItemCannotOpenWhileReplacementRefreshIsStillCheckingAccess()
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    public async Task LinkedItemWaitsForReplacementRefreshBeforeOpening(bool completed, bool allowed, bool clearPage)
     {
-        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
-        var first = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99, IsCompleted = completed });
+        var first = new TaskCompletionSource<PageDto<TaskListItemDto>>();
         var next = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var reader = new CatalogReader();
         using var model = CreateCatalogModel(lists, reader, out _);
@@ -162,12 +170,44 @@ public sealed partial class ListsViewModelTagTests
         };
         var replacement = model.RefreshTagCatalogAsync();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        first.SetException(new KanbanApiException(HttpStatusCode.Forbidden, "denied"));
-        var selection = await link.WaitAsync(TimeSpan.FromSeconds(5));
-        next.SetException(new KanbanApiException(HttpStatusCode.Forbidden, "denied"));
+        first.SetResult(new([], null, "superseded", 0));
+        Assert.False(link.IsCompleted);
+        // A search edit clears the page during debounce, even when its trimmed text is unchanged.
+        if (clearPage) model.ItemPages.Clear();
+        if (allowed)
+            next.SetResult(new([], null, "current", 0));
+        else
+            next.SetException(new KanbanApiException(HttpStatusCode.Forbidden, "denied"));
         await replacement.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(model.ItemPages.IsAccessDenied);
-        Assert.Null(selection);
+        var selection = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(!allowed, model.ItemPages.IsAccessDenied);
+        if (allowed && !clearPage)
+        {
+            Assert.NotNull(selection);
+            Assert.True(model.TryOpenItemEditor(selection));
+        }
+        else Assert.Null(selection);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinkedItemCannotOverrideANewerFilterOnFirstPage(bool search)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(lists, reader, out _);
+        await model.InitializeAsync();
+        var first = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.ReadItems = () => first.Task;
+        var link = model.SelectListItemForOpenAsync(99, 27);
+        Assert.True(model.ItemPages.IsLoading);
+        reader.ReadItems = null;
+        if (search) model.SearchQuery = "new filter";
+        else model.ShowCompleted = !model.ShowCompleted;
+        first.SetResult(new([], null, "superseded", 0));
+        Assert.Null(await link.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(model.IsEditorOpen);
     }
 
     [Theory]

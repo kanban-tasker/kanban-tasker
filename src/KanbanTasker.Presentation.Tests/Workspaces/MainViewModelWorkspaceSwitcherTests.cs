@@ -8,6 +8,12 @@ using Xunit;
 
 namespace KanbanTasker.Presentation.Tests;
 
+// The switcher test holds a real dispatcher callback after the debounce timer fires.
+// Keep unrelated thread-pool work out of that scheduling window.
+[CollectionDefinition(nameof(MainViewModelWorkspaceSwitcherTests), DisableParallelization = true)]
+public sealed class WorkspaceSwitcherDispatchCollection { }
+
+[Collection(nameof(MainViewModelWorkspaceSwitcherTests))]
 public sealed partial class MainViewModelWorkspaceSwitcherTests
 {
     [Fact]

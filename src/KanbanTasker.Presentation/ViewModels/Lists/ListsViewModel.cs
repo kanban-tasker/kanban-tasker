@@ -479,12 +479,14 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     public async Task<ListItemSelection?> InitializeForItemAsync(int listId, int itemId)
     {
         var owner = CurrentEditorOwnership();
+        var filters = (SearchQuery.Trim(), ShowCompleted);
         var editorGeneration = _editorGeneration;
         var selectionGeneration = _listSelectionGeneration;
         await InitializeAsync();
         if (_catalogDisposed || owner != CurrentEditorOwnership() || editorGeneration != _editorGeneration)
             return null;
-        if (UsesCatalogPaging && selectionGeneration != _listSelectionGeneration) return null;
+        if (UsesCatalogPaging && (selectionGeneration != _listSelectionGeneration ||
+            filters != (SearchQuery.Trim(), ShowCompleted))) return null;
         return await SelectListItemForOpenAsync(listId, itemId);
     }
 
@@ -1007,15 +1009,44 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     public async Task<TaskListItemDto?> SelectListItemAsync(int listId, int itemId) =>
         (await SelectListItemForOpenAsync(listId, itemId))?.Item;
 
-    // A superseded refresh may return before its replacement has checked access.
-    private bool ItemPageUnavailable => ItemPages.IsLoading || ItemPages.IsAccessDenied;
+    // A tag change or refresh can replace the page read that a link was waiting for.
+    // Wait for the current read without starting another one or following a different selection.
+    private async Task<bool> LinkedItemPageReadyAsync(ListInteractionContext interaction, ListItemQueryOwner? query)
+    {
+        bool Current() => IsInteractionCurrent(interaction) && query == CaptureItemQuery();
+        if (query is null) return Current();
+        while (Current() && ItemPages.IsLoading)
+        {
+            var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnStateChanged(object? sender, EventArgs args)
+            {
+                if (!ItemPages.IsLoading) idle.TrySetResult();
+            }
+            ItemPages.StateChanged += OnStateChanged;
+            try
+            {
+                if (ItemPages.IsLoading) await idle.Task;
+            }
+            finally
+            {
+                ItemPages.StateChanged -= OnStateChanged;
+            }
+        }
+        // Clearing a page also makes it idle. Only a successful read publishes a version.
+        return Current() && ItemPages.CollectionVersion is not null && !ItemPages.IsAccessDenied && !ItemPages.HasError;
+    }
 
     public async Task<ListItemSelection?> SelectListItemForOpenAsync(int listId, int itemId)
     {
         if (_catalogDisposed) return null;
         var initiatingOwner = CurrentEditorOwnership();
         bool CurrentOwner() => !_catalogDisposed && initiatingOwner == CurrentEditorOwnership();
-        if (UsesCatalogPaging && (!await SelectCatalogListAsync(listId) || ItemPageUnavailable)) return null;
+        if (UsesCatalogPaging)
+        {
+            var filters = (SearchQuery.Trim(), ShowCompleted);
+            if (!await SelectCatalogListAsync(listId) || filters != (SearchQuery.Trim(), ShowCompleted)) return null;
+            if (!await LinkedItemPageReadyAsync(CaptureInteractionContext(), CaptureItemQuery())) return null;
+        }
         if (!CurrentOwner()) return null;
         if (Lists.Count == 0)
         {
@@ -1063,6 +1094,12 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         }
         if (!IsInteractionCurrent(interaction) || !CurrentOwner()
             || (queryOwner is not null && queryOwner != CaptureItemQuery())) return null;
+        if (queryOwner is not null && itemResult.ErrorMessage is { } error)
+        {
+            // The refreshable banner owns the error. Keep it out of the persistent list header.
+            LoadErrorMessage = error;
+            return null;
+        }
         if (ApplyExpectedCloudLoadError(itemResult.ErrorMessage))
         {
             return null;
@@ -1079,8 +1116,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         if (target.IsCompleted) SetProperty(ref _showCompleted, true, nameof(ShowCompleted));
         var refreshedQuery = CaptureItemQuery();
         await RefreshItemsAsync();
-        if (!IsInteractionCurrent(interaction) || CurrentList?.Id != listId ||
-            refreshedQuery != CaptureItemQuery() || (refreshedQuery is not null && ItemPageUnavailable)) return null;
+        if (!await LinkedItemPageReadyAsync(interaction, refreshedQuery) || CurrentList?.Id != listId) return null;
         return new(target, interaction);
     }
 
