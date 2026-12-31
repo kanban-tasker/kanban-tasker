@@ -1,7 +1,6 @@
 using KanbanTasker.Presentation;
 using System;
 using System.Threading.Tasks;
-using System.Diagnostics;
 using Windows.Storage;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -46,22 +45,9 @@ namespace KanbanTasker.WinUI.Converters
 
         private async Task LoadImageAsync(BitmapImage bitmapImage, string imagePath)
         {
-            try
-            {
-                // Obtain the StorageFile from the path and set it as the image source
-                var storageFile = await StorageFile.GetFileFromPathAsync(imagePath);
-                using (var stream = await storageFile.OpenReadAsync())
-                {
-                    await bitmapImage.SetSourceAsync(stream);
-                }
-            }
-            catch (Exception ex)
-            {
-                // Handle exceptions (e.g., file not found, access denied).
-                // Depending on your needs, you might want to log the error
-                // or set a default image in case of failure.
-                Debug.WriteLine($"Error loading image: {ex.Message}");
-            }
+            var storageFile = await StorageFile.GetFileFromPathAsync(imagePath);
+            using var stream = await storageFile.OpenReadAsync();
+            await bitmapImage.SetSourceAsync(stream);
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, string language)

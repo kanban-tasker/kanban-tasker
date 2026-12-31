@@ -491,11 +491,13 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public async Task RefreshAsync()
     {
+        if (_catalogDisposed) return;
         var owner = UsesItemPaging ? new ClientBillingAccountContext(
             _pageSession!.GetRememberedUser()?.Id, _pageSession.AuthenticationGeneration) : null;
         var workspace = CurrentWorkspaceId;
         var localLists = owner is null ? CaptureLocalListServices() : null;
-        bool CurrentRead() => workspace == CurrentWorkspaceId && (owner is null ? !UsesItemPaging : IsListReadOwnerCurrent(owner, workspace));
+        bool CurrentRead() => !_catalogDisposed && workspace == CurrentWorkspaceId &&
+            (owner is null ? !UsesItemPaging : IsListReadOwnerCurrent(owner, workspace));
         IsLoading = true;
         try
         {
@@ -509,7 +511,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 }
 
                 await RefreshTagCatalogCoreAsync();
-                if (_catalogDisposed || !CurrentRead()) return;
+                if (!CurrentRead()) return;
                 if (await TryLoadListCatalogAsync()) return;
                 if (!CurrentRead()) return;
                 var selectedId = CurrentList?.Id;
@@ -543,6 +545,10 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 finally { _suppressItemRefresh = false; }
                 await RefreshItemsAsync();
             });
+        }
+        catch (OperationCanceledException) when (!CurrentRead())
+        {
+            // Navigation or a workspace switch superseded this read.
         }
         finally
         {
@@ -991,14 +997,16 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public async Task<ListItemSelection?> SelectListItemForOpenAsync(int listId, int itemId)
     {
+        if (_catalogDisposed) return null;
         var initiatingOwner = CurrentEditorOwnership();
+        bool CurrentOwner() => !_catalogDisposed && initiatingOwner == CurrentEditorOwnership();
         if (UsesCatalogPaging && !await SelectCatalogListAsync(listId)) return null;
-        if (initiatingOwner != CurrentEditorOwnership()) return null;
+        if (!CurrentOwner()) return null;
         if (Lists.Count == 0)
         {
             await RefreshAsync();
         }
-        if (initiatingOwner != CurrentEditorOwnership()) return null;
+        if (!CurrentOwner()) return null;
 
         var list = Lists.FirstOrDefault(item => item.Id == listId);
         if (list == null)
@@ -1011,16 +1019,24 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var interaction = CaptureInteractionContext();
         var queryOwner = CaptureItemQuery();
         var local = queryOwner is null ? CaptureLocalListServices() : null;
-        var itemResult = queryOwner is not null
-            ? new ExpectedCloudReadResult<TaskListItemDto?>(
-                await (_itemPageReader as IClientListDetailReader ?? throw new InvalidOperationException("The owned item reader is unavailable."))
-                    .ReadItemAsync(queryOwner.WorkspaceId, list.Id, itemId, queryOwner.Account, _catalogLifetime.Token), null)
-            : await RunExpectedCloudReadAsync(() =>
-            {
-                if (initiatingOwner != CurrentEditorOwnership()) throw new OperationCanceledException();
-                return local!.GetItem(list.Id, itemId);
-            });
-        if (!IsInteractionCurrent(interaction) || initiatingOwner != CurrentEditorOwnership()
+        ExpectedCloudReadResult<TaskListItemDto?> itemResult;
+        try
+        {
+            itemResult = queryOwner is not null
+                ? new ExpectedCloudReadResult<TaskListItemDto?>(
+                    await (_itemPageReader as IClientListDetailReader ?? throw new InvalidOperationException("The owned item reader is unavailable."))
+                        .ReadItemAsync(queryOwner.WorkspaceId, list.Id, itemId, queryOwner.Account, _catalogLifetime.Token), null)
+                : await RunExpectedCloudReadAsync(() =>
+                {
+                    if (!CurrentOwner()) throw new OperationCanceledException();
+                    return local!.GetItem(list.Id, itemId);
+                });
+        }
+        catch (OperationCanceledException) when (!CurrentOwner())
+        {
+            return null;
+        }
+        if (!IsInteractionCurrent(interaction) || !CurrentOwner()
             || (queryOwner is not null && queryOwner != CaptureItemQuery())) return null;
         if (ApplyExpectedCloudLoadError(itemResult.ErrorMessage))
         {
@@ -1054,6 +1070,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     private async Task RefreshItemsAsync()
     {
+        if (_catalogDisposed) return;
         if (UsesItemPaging)
         {
             await ResetAndLoadItemsAsync();
@@ -1074,7 +1091,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var workspaceId = CurrentWorkspaceId;
         var localItems = CaptureLocalListServices();
         var filters = new TaskListItemSearchOptions { Query = SearchQuery, IncludeCompleted = ShowCompleted };
-        bool CurrentItems() => refreshVersion == _refreshItemsVersion && !UsesItemPaging &&
+        bool CurrentItems() => !_catalogDisposed && refreshVersion == _refreshItemsVersion && !UsesItemPaging &&
             CurrentWorkspaceId == workspaceId && CurrentList?.Id == listId;
         try
         {
@@ -1094,6 +1111,10 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
             items = result.Value ?? [];
             LoadErrorMessage = string.Empty;
+        }
+        catch (OperationCanceledException) when (!CurrentItems())
+        {
+            return;
         }
         catch (Exception ex) when (TryApplyExpectedCloudLoadError(ex))
         {

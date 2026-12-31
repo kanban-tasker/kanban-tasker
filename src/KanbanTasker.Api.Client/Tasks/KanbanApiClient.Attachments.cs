@@ -399,7 +399,14 @@ public sealed partial class KanbanApiClient
         }
         catch
         {
-            await transferCancellation.CancelAsync().ConfigureAwait(false);
+            try
+            {
+                await transferCancellation.CancelAsync().ConfigureAwait(false);
+            }
+            catch (AggregateException)
+            {
+                // A stream callback failed. Still drain every block before aborting the session.
+            }
             try
             {
                 await Task.WhenAll(inFlight).ConfigureAwait(false);

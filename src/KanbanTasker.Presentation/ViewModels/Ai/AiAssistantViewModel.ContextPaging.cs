@@ -72,7 +72,8 @@ public sealed partial class AiAssistantViewModel
         try
         {
             await Task.Delay(250, delay.Token);
-            if (ReferenceEquals(_contextSearchDelay, delay)) await ResetContextPagesAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_contextSearchDelay, delay))
+                await ResetContextPagesAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally

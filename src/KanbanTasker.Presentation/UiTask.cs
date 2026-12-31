@@ -10,7 +10,7 @@ public static class UiTask
     {
         try
         {
-            await operation;
+            await operation.ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (operation.IsCanceled)
         {

@@ -96,7 +96,8 @@ public partial class MainViewModel
         try
         {
             await Task.Delay(TimeSpan.FromMilliseconds(250), delay.Token);
-            if (ReferenceEquals(_switcherQueryDelay, delay)) await LoadMoreSwitcherWorkspacesAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_switcherQueryDelay, delay))
+                await LoadMoreSwitcherWorkspacesAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally

@@ -545,6 +545,8 @@ public sealed partial class ListsViewModelTagTests
         public Exception? ItemReadException { get; set; }
         public Exception? ToggleException { get; set; }
         public Action? BeforeConvert { get; set; }
+        public Action? BeforeLists { get; set; }
+        public Action? BeforeItems { get; set; }
         public int CopyCount { get; private set; }
         public (int ListId, int ItemId, int BoardId, string? Column) LastCopy { get; private set; }
         public RowOpResult<TaskDto> CopyResult { get; set; } = new(new TaskDto { Id = 42 }) { Success = true };
@@ -552,6 +554,7 @@ public sealed partial class ListsViewModelTagTests
         public List<TaskListDto> GetLists(bool includeItems = true)
         {
             CatalogReadCount++;
+            BeforeLists?.Invoke();
             if (CatalogReadException is not null) throw CatalogReadException;
             return [_list];
         }
@@ -570,6 +573,7 @@ public sealed partial class ListsViewModelTagTests
         public List<TaskListItemDto> GetItems(int listId, TaskListItemSearchOptions? options = null)
         {
             ItemReadCount++;
+            BeforeItems?.Invoke();
             if (ItemReadException != null) throw ItemReadException;
             return [.. _items];
         }

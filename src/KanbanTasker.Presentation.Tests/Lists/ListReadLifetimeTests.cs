@@ -11,6 +11,57 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed partial class ListsViewModelTagTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnloadDiscardsLateLocalReads(bool loadingLists)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        void Pause()
+        {
+            entered.SetResult();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
+        }
+        var lists = new FakeListServices(new TaskListItemDto { Id = 10, ListId = 1, Title = "Draft" });
+        if (loadingLists) lists.BeforeLists = Pause;
+        else lists.BeforeItems = Pause;
+        var subject = CreateSubject(lists, new FakeTagCatalogService());
+        var loading = subject.InitializeAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        subject.Dispose();
+        release.Set();
+        await loading.WaitAsync(TimeSpan.FromSeconds(5));
+
+        if (loadingLists) Assert.Empty(subject.Lists);
+        Assert.Empty(subject.ItemGroups);
+        Assert.Equal(0, subject.VisibleItemCount);
+        Assert.False(subject.IsBusy);
+        Assert.False(subject.IsLoading);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnloadCancelsCloudReadsWithoutFailingNavigation(bool loadingLists)
+    {
+        var reader = new ItemReader();
+        var subject = CreatePaged(new(), reader, out _);
+        if (!loadingLists) await subject.InitializeAsync();
+        var lists = new TaskCompletionSource<IReadOnlyList<TaskListDto>>();
+        var detail = new TaskCompletionSource<TaskListItemDto?>();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.PendingLists = token => { entered.SetResult(); return lists.Task.WaitAsync(token); };
+        reader.PendingItem = token => { entered.SetResult(); return detail.Task.WaitAsync(token); };
+
+        var selection = subject.SelectListItemForOpenAsync(1, 10);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        subject.Dispose();
+        Assert.Null(await selection.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(subject.IsBusy);
+        Assert.False(subject.IsLoading);
+    }
+
+    [Theory]
     [InlineData("open")]
     [InlineData("legacy")]
     [InlineData("selection")]

@@ -116,7 +116,8 @@ public sealed partial class ListsViewModel
         try
         {
             await Task.Delay(250, delay.Token);
-            if (ReferenceEquals(_itemSearchDelay, delay)) await ResetAndLoadItemsAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_itemSearchDelay, delay))
+                await ResetAndLoadItemsAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally
@@ -128,6 +129,7 @@ public sealed partial class ListsViewModel
 
     private async Task ResetAndLoadItemsAsync()
     {
+        if (_catalogDisposed) return;
         _itemSearchDelay?.Cancel();
         var query = CaptureItemQuery();
         if (query is null) { ClearItemPaging(); return; }
@@ -157,6 +159,7 @@ public sealed partial class ListsViewModel
         if (previous) await ItemPages.LoadPreviousAsync();
         else await ItemPages.LoadMoreAsync();
 
+        if (_catalogDisposed) return;
         if (CaptureItemQuery() == query)
         {
             await ItemPages.RecoverChangedWindowAsync();

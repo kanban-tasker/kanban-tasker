@@ -64,6 +64,7 @@ public sealed partial class ListsView : Page
             await command.ExecuteAsync(null);
         }
 
+        if (!IsLoaded) return;
         var request = _navigationRequestStore.Take();
         if (request != null)
         {

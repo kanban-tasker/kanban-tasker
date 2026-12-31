@@ -33,6 +33,7 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
     private bool _isBusy;
     private bool _isApplying;
     private bool _isClosed;
+    private bool _listening;
 
     public TaskTagPickerDialog(
         IWorkspaceTagCatalogService catalogService,
@@ -56,7 +57,6 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
         Opened += TaskTagPickerDialog_Opened;
         Closed += TaskTagPickerDialog_Closed;
         PrimaryButtonClick += TaskTagPickerDialog_PrimaryButtonClick;
-        _catalogChangedNotifier.CatalogChanged += CatalogChangedNotifier_CatalogChanged;
         UpdateSelectionSummary();
     }
 
@@ -96,7 +96,14 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
 
     private async Task LoadTagsAsync()
     {
-        if (_isClosed || await TryLoadPagedTagsAsync()) return;
+        if (_isClosed) return;
+        // Showing a dialog can fail before Opened. Only a displayed picker needs notifications.
+        if (!_listening)
+        {
+            _catalogChangedNotifier.CatalogChanged += CatalogChangedNotifier_CatalogChanged;
+            _listening = true;
+        }
+        if (await TryLoadPagedTagsAsync()) return;
         var selectedNames = _loaded
             ? SelectedNames.ToHashSet(StringComparer.OrdinalIgnoreCase)
             : _initialNames;
@@ -426,13 +433,16 @@ public sealed partial class TaskTagPickerDialog : ContentDialog
     {
         if (_isClosed) return;
         _isClosed = true;
+        if (_listening) _catalogChangedNotifier.CatalogChanged -= CatalogChangedNotifier_CatalogChanged;
         _tagViewport?.Unloaded();
         try { _lifetime.Cancel(); }
-        finally { _lifetime.Dispose(); }
-        _catalogChangedNotifier.CatalogChanged -= CatalogChangedNotifier_CatalogChanged;
-        _deleteOwner?.Dispose();
-        _tagPicker.Dispose();
-        _tagSession?.Dispose();
+        finally
+        {
+            _lifetime.Dispose();
+            _deleteOwner?.Dispose();
+            _tagPicker.Dispose();
+            _tagSession?.Dispose();
+        }
     }
 
     private static string SafeMessage(Exception exception, string fallback) =>

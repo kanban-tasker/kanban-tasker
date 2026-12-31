@@ -158,7 +158,8 @@ public partial class BoardsViewModel
         try
         {
             await Task.Delay(250, delay.Token);
-            if (ReferenceEquals(_boardQueryDelay, delay)) await LoadMoreBoardsAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_boardQueryDelay, delay))
+                await LoadMoreBoardsAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally

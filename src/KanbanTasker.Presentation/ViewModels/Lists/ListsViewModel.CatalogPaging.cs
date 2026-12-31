@@ -151,7 +151,8 @@ public sealed partial class ListsViewModel
         try
         {
             await Task.Delay(250, delay.Token);
-            if (ReferenceEquals(_catalogSearchDelay, delay)) await ResetListCatalogAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_catalogSearchDelay, delay))
+                await ResetListCatalogAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally
