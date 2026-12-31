@@ -47,9 +47,31 @@ public sealed partial class RemoteBoardPagingTests
             { TaskId = 9, BoardId = 2, WorkspaceId = 9 });
         Assert.True(model.IsDueAllDay);
         Assert.Equal(floating.Date, model.EditorDueDate!.Value.Date);
+        Assert.Equal(floating.Date, model.EditorDueDate.Value.LocalDateTime.Date);
         Assert.Equal(TimeSpan.Zero, model.EditorDueTime);
         Assert.Null(model.EditorStartDate);
         Assert.Null(model.EditorEndDate);
+        model.Deactivate();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SchedulerPickerDisplaysEasternDayAcrossSpringTransition(bool allDay)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+        var due = new DateTimeOffset(2026, 3, 8, allDay ? 0 : 19, 0, 0, TimeSpan.Zero);
+        var fixture = new TaskSchedulerPagingTests.Fixture();
+        fixture.Owner.Cloud = false;
+        fixture.EditorTask = new TaskDto { Id = 8, BoardId = 2, Title = "Spring", DueAt = due };
+        using var transport = new Handler(_ => throw new InvalidOperationException());
+        var model = CreateSchedulerEditor(transport, fixture, timeZoneProvider: () => zone);
+        await ((IAsyncRelayCommand)model.OpenOccurrenceCommand).ExecuteAsync(new ScheduleOccurrenceDto
+            { TaskId = 8, BoardId = 2, WorkspaceId = 9 });
+        Assert.Equal(due.Date, TimeZoneInfo.ConvertTime(model.EditorDueDate!.Value, zone).Date);
+        Assert.Equal(allDay, model.IsDueAllDay);
+        Assert.Equal(TimeSpan.FromHours(allDay ? 0 : 15), model.EditorDueTime);
+        Assert.Equal(due, model.CurrentTask.DueAt);
         model.Deactivate();
     }
 

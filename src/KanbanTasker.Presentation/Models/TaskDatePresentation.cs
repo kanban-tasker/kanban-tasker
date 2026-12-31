@@ -23,6 +23,16 @@ public static class TaskDatePresentation
     public static DateTimeOffset? LocalInstant(DateTimeOffset? value, TimeZoneInfo? timeZone = null) =>
         value is { } instant ? TimeZoneInfo.ConvertTime(instant, timeZone ?? TimeZoneInfo.Local) : null;
 
+    // CalendarDatePicker renders an instant in the device zone. Carry the already
+    // projected civil day at local noon so UTC midnight and DST cannot shift it.
+    // Only the calendar fields of this value belong in an edit.
+    public static DateTimeOffset? PickerDate(DateTimeOffset? projected, TimeZoneInfo? timeZone = null)
+    {
+        if (projected is null) return null;
+        var noon = projected.Value.Date.AddHours(12);
+        return new DateTimeOffset(noon, (timeZone ?? TimeZoneInfo.Local).GetUtcOffset(noon));
+    }
+
     public static DateTimeOffset FloatingDateWithTime(DateTimeOffset date, TimeSpan time, TimeZoneInfo? timeZone = null)
     {
         var floating = date.UtcDateTime;

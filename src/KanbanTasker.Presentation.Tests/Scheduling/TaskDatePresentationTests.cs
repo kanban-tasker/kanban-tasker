@@ -7,6 +7,23 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed class TaskDatePresentationTests
 {
     [Theory]
+    [InlineData("Eastern Standard Time", 12, 31)]
+    [InlineData("Eastern Standard Time", 3, 8)]
+    [InlineData("Eastern Standard Time", 11, 1)]
+    [InlineData("Tokyo Standard Time", 12, 31)]
+    [InlineData("Line Islands Standard Time", 12, 31)]
+    [InlineData("UTC", 12, 31)]
+    public void PickerDisplaysTheFloatingDayInTheDeviceZone(string zoneId, int month, int day)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+        var due = new DateTimeOffset(2026, month, day, 0, 0, 0, TimeSpan.Zero);
+        var projected = TaskDatePresentation.ForEditor(due.ToOffset(TimeSpan.FromHours(-5)), null, null, zone);
+        var picker = TaskDatePresentation.PickerDate(projected, zone)!.Value;
+        Assert.Equal(due.Date, TimeZoneInfo.ConvertTime(picker, zone).Date);
+        Assert.Null(TaskDatePresentation.PickerDate(null, zone));
+    }
+
+    [Theory]
     [InlineData(2026, 3, 8, 2, 30, "does not exist")]
     [InlineData(2026, 11, 1, 1, 30, "occurs twice")]
     public void GapAndRepeatedCivilTimeCannotSilentlyChooseAnOffset(int year, int month, int day,

@@ -464,6 +464,19 @@ public sealed partial class ListsViewModelTagTests
     }
 
     [Fact]
+    public void ItemPickerUsesTheCorrectDayOnTheFirstAfternoonOfDaylightSaving()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+        var subject = new ListsViewModel(new FakeListServices(), new FakeBoardServices(),
+            new FakeWorkspaceSelectionService(), new FakeTagCatalogService(), editorTimeZone: zone);
+        var due = new DateTimeOffset(2026, 3, 8, 19, 30, 12, TimeSpan.Zero);
+        subject.EditorItemDueAt = due;
+        Assert.Equal(due.Date, TimeZoneInfo.ConvertTime(subject.EditorItemDueDate!.Value, zone).Date);
+        Assert.Equal(new TimeSpan(15, 30, 0), subject.EditorItemDueTime);
+        Assert.Equal(due, subject.EditorItemDueAt);
+    }
+
+    [Fact]
     public void NoDueDate_UsesFivePmAsTheNextSelectionDefault()
     {
         var subject = CreateSubject(new FakeListServices(), new FakeTagCatalogService());

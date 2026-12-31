@@ -194,20 +194,41 @@ namespace KanbanTasker.Presentation.Models
             set => SetProperty(ref _reminderOffsetMinutes, value);
         }
 
-        public string TimeDue 
+        public DateTimeOffset? PickerDueDate
+        {
+            get => TaskDatePresentation.PickerDate(DueAt);
+            set
+            {
+                // Ignore control echoes to retain the original instant and its precision.
+                if (value?.Date == DueAt?.Date) return;
+                DueAt = value is { } day ? new DateTimeOffset(day.Date, TimeZoneInfo.Local.GetUtcOffset(day.Date)) : null;
+            }
+        }
+
+        public TimeSpan? PickerDueTime
+        {
+            get => TimeSpan.TryParse(TimeDue, out var time) && time >= TimeSpan.Zero && time < TimeSpan.FromDays(1)
+                ? time : null;
+            set
+            {
+                if (value != PickerDueTime) TimeDue = value?.ToString(@"hh\:mm") ?? string.Empty;
+            }
+        }
+
+        public string TimeDue
         { 
             get => _timeDue;
             set
             {
                 var normalized = value ?? string.Empty;
-                if (!SetProperty(ref _timeDue, normalized)) return;
+                if (!SetDueTimeText(normalized)) return;
                 if (string.IsNullOrWhiteSpace(normalized))
                 {
                     DueTimeValidationError = string.Empty;
                     if (_dueAt is { } date)
                     {
                         if (StartAt is null && EndAt is null)
-                            SetProperty(ref _dueAt, new DateTimeOffset(date.Year, date.Month, date.Day, 0, 0, 0, TimeSpan.Zero), nameof(DueAt));
+                            SetDueInstant(new DateTimeOffset(date.Year, date.Month, date.Day, 0, 0, 0, TimeSpan.Zero));
                         else ApplyDueTimeDraft(date, TimeSpan.Zero);
                     }
                     return;
@@ -254,13 +275,13 @@ namespace KanbanTasker.Presentation.Models
                 if (value is { } selectedDate && string.IsNullOrWhiteSpace(_timeDue) && StartAt is null && EndAt is null)
                 {
                     DueTimeValidationError = string.Empty;
-                    SetProperty(ref _dueAt, new DateTimeOffset(selectedDate.Year, selectedDate.Month, selectedDate.Day, 0, 0, 0, TimeSpan.Zero));
+                    SetDueInstant(new DateTimeOffset(selectedDate.Year, selectedDate.Month, selectedDate.Day, 0, 0, 0, TimeSpan.Zero));
                     return;
                 }
                 if (!string.IsNullOrWhiteSpace(_timeDue) && (!TimeSpan.TryParse(_timeDue, out var parsedTime)
                     || parsedTime < TimeSpan.Zero || parsedTime >= TimeSpan.FromDays(1)))
                 {
-                    SetProperty(ref _dueAt, value);
+                    SetDueInstant(value);
                     DueTimeValidationError = "Choose a valid time between 00:00 and 23:59.";
                     return;
                 }
@@ -269,7 +290,7 @@ namespace KanbanTasker.Presentation.Models
                     if (!TaskDatePresentation.TryResolveLocalTime(dueAt.Date.Add(selectedTime), TimeZoneInfo.Local,
                         out var resolved, out var error))
                     {
-                        SetProperty(ref _dueAt, value);
+                        SetDueInstant(value);
                         DueTimeValidationError = error;
                         return;
                     }
@@ -278,9 +299,9 @@ namespace KanbanTasker.Presentation.Models
 
                 DueTimeValidationError = string.Empty;
 
-                if (SetProperty(ref _dueAt, normalized) && normalized is { } updatedDueAt)
+                if (SetDueInstant(normalized) && normalized is { } updatedDueAt)
                 {
-                    SetProperty(ref _timeDue, updatedDueAt.ToString("HH:mm"), nameof(TimeDue));
+                    SetDueTimeText(updatedDueAt.ToString("HH:mm"));
                 }
             }
         }
@@ -387,6 +408,25 @@ namespace KanbanTasker.Presentation.Models
             private set => SetProperty(ref _dueTimeValidationError, value);
         }
 
+        private bool SetDueInstant(DateTimeOffset? value)
+        {
+            // Refreshing metadata can reclassify UTC midnight as a timed instant
+            // on a different local day. DateTimeOffset equality ignores the offset.
+            if (_dueAt == value && _dueAt?.Offset == value?.Offset) return false;
+            _dueAt = value;
+            OnPropertyChanged(nameof(DueAt));
+            DueDate = value?.ToString("d") ?? string.Empty;
+            OnPropertyChanged(nameof(PickerDueDate));
+            return true;
+        }
+
+        private bool SetDueTimeText(string value)
+        {
+            if (!SetProperty(ref _timeDue, value, nameof(TimeDue))) return false;
+            OnPropertyChanged(nameof(PickerDueTime));
+            return true;
+        }
+
         private void ApplyDueTimeDraft(DateTimeOffset date, TimeSpan time)
         {
             if (!TaskDatePresentation.TryResolveLocalTime(date.Date.Add(time), TimeZoneInfo.Local,
@@ -396,7 +436,7 @@ namespace KanbanTasker.Presentation.Models
                 return;
             }
             DueTimeValidationError = string.Empty;
-            SetProperty(ref _dueAt, resolved, nameof(DueAt));
+            SetDueInstant(resolved);
         }
 
         private static DateTimeOffset? ResolveCalendarDraft(DateTimeOffset? value, out string error)
