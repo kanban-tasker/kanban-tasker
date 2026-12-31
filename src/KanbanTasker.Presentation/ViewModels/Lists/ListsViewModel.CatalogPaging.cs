@@ -112,7 +112,8 @@ public sealed partial class ListsViewModel
         {
             supported = await CatalogReader.SupportsCatalogAsync(owner.WorkspaceId, owner.Account, _catalogLifetime.Token);
         }
-        catch (OperationCanceledException) { return true; }
+        // A transport timeout is also an OperationCanceledException. Only ignore a superseded load.
+        catch (OperationCanceledException) when (!IsInteractionCurrent(initialInteraction)) { return true; }
         catch (Exception)
         {
             if (CaptureCatalogOwner() == owner)
@@ -251,7 +252,7 @@ public sealed partial class ListsViewModel
             await RefreshItemsAsync();
             return IsInteractionCurrent(selection);
         }
-        catch (OperationCanceledException) { return false; }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { return false; }
         catch (Exception)
         {
             if (IsListReadOwnerCurrent(owner.Account, owner.WorkspaceId) && generation == _listSelectionGeneration

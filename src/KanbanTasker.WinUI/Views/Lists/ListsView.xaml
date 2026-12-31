@@ -950,13 +950,27 @@
                         HorizontalAlignment="Center"
                         FontSize="20"
                         FontWeight="SemiBold"
+                        Visibility="{x:Bind ViewModel.HasLoadError, Converter={StaticResource BooleanToInverseVisibilityConverter}, Mode=OneWay}"
                         Text="Select or create a list" />
                     <TextBlock
                         HorizontalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Visibility="{x:Bind ViewModel.HasLoadError, Converter={StaticResource BooleanToInverseVisibilityConverter}, Mode=OneWay}"
                         Text="Choose a checklist from the left, or create one to start grouping lightweight work."
                         TextAlignment="Center"
                         TextWrapping="WrapWholeWords" />
+                    <StackPanel
+                        Spacing="10"
+                        Visibility="{x:Bind ViewModel.HasLoadError, Converter={StaticResource BooleanToVisibilityConverter}, Mode=OneWay}">
+                        <TextBlock
+                            Text="{x:Bind ViewModel.LoadErrorMessage, Mode=OneWay}"
+                            TextAlignment="Center"
+                            TextWrapping="WrapWholeWords" />
+                        <Button
+                            HorizontalAlignment="Center"
+                            Command="{x:Bind ViewModel.RefreshCommand, Mode=OneWay}"
+                            Content="Refresh lists" />
+                    </StackPanel>
                     <Button
                         HorizontalAlignment="Center"
                         Command="{x:Bind ViewModel.CreateListCommand, Mode=OneWay}"

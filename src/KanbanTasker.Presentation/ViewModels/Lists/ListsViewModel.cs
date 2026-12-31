@@ -1012,7 +1012,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         if (_catalogDisposed) return null;
         var initiatingOwner = CurrentEditorOwnership();
         bool CurrentOwner() => !_catalogDisposed && initiatingOwner == CurrentEditorOwnership();
-        if (UsesCatalogPaging && !await SelectCatalogListAsync(listId)) return null;
+        if (UsesCatalogPaging && (!await SelectCatalogListAsync(listId) || ItemPages.IsAccessDenied)) return null;
         if (!CurrentOwner()) return null;
         if (Lists.Count == 0)
         {
@@ -1048,6 +1048,15 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             return null;
         }
+        catch (Exception ex) when (queryOwner is not null && ex is
+            System.Net.Http.HttpRequestException or OperationCanceledException or TimeoutException or
+            UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException or
+            System.IO.IOException or CloudSessionRefreshUnavailableException or
+            CloudWorkspaceSignInRequiredException or CloudWorkspaceAccessRequiredException)
+        {
+            // A link can outlive the item or its permissions. Don't publish a late error to another editor.
+            itemResult = new(null, "Could not open this list item. Refresh the list and try again.");
+        }
         if (!IsInteractionCurrent(interaction) || !CurrentOwner()
             || (queryOwner is not null && queryOwner != CaptureItemQuery())) return null;
         if (ApplyExpectedCloudLoadError(itemResult.ErrorMessage))
@@ -1062,16 +1071,13 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             return null;
         }
 
-        if (target.IsCompleted && !ShowCompleted)
-        {
-            ShowCompleted = true;
-        }
-        else
-        {
-            await RefreshItemsAsync();
-        }
-
-        return IsInteractionCurrent(interaction) && CurrentList?.Id == listId ? new(target, interaction) : null;
+        // Await the refresh even when revealing completed items. The property setter starts it in the background.
+        if (target.IsCompleted) SetProperty(ref _showCompleted, true, nameof(ShowCompleted));
+        var refreshedQuery = CaptureItemQuery();
+        await RefreshItemsAsync();
+        if (!IsInteractionCurrent(interaction) || CurrentList?.Id != listId ||
+            refreshedQuery != CaptureItemQuery() || (refreshedQuery is not null && ItemPages.IsAccessDenied)) return null;
+        return new(target, interaction);
     }
 
     public async Task RefreshTagCatalogAsync()
