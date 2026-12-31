@@ -10,7 +10,7 @@ function Get-SandboxServices {
     $options = @('-f', 'compose.yaml')
     foreach ($name in $Overrides) { $options += '-f', "compose/$name.yaml" }
     if ($Admin) { $options += '--profile', 'admin' }
-    $model = docker compose -p boards-check @options config --format json --no-env-resolution |
+    $model = docker compose -p boards-check @options config --format json |
         ConvertFrom-Json -AsHashtable
     foreach ($service in $model.services.Values) {
         foreach ($port in $service.ports) {
@@ -56,7 +56,12 @@ try {
         throw 'Wait for the disposable Billing catalog.'
     }
     Assert-SettingsMount $connected.api 'connected.json'
+    # Compose 2.38 reads required env files even with --no-env-resolution.
+    # Verify the overlay's path using only a marker in the temporary project.
+    New-Item -ItemType Directory -Path .community/compose | Out-Null
+    Set-Content -LiteralPath .community/compose/azurite.env -Value 'BOARDS_AZURITE_PROBE=fixture'
     $storage = Get-SandboxServices -Overrides azurite, explicit
+    if ($storage.azurite.environment.BOARDS_AZURITE_PROBE -cne 'fixture') { throw 'Azurite must load its env file.' }
     if ($storage.api.depends_on.azurite.condition -ne 'service_healthy' -or
         $storage.api.environment.Runtime__Migrations -ne 'Explicit') { throw 'Invalid storage or migration override.' }
     Write-Output 'Compose checks passed.'
