@@ -4,6 +4,12 @@ Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists
 
 [Choose a build and configuration](docs/build-profiles.md) · [Project map](docs/architecture.md) · [Windows](docs/windows.md) · [Local demo](#container-quick-start) · [Hosting](docs/hosting.md) · [Configuration](docs/configuration.md)
 
+![Alpine Journal in the Windows app, with 21 tasks across five columns from Ideas to Published](docs/images/boards.png)
+
+[Watch the Windows demo (22 s, silent MP4)](docs/demos/alpine-journal.mp4) · Check off steps, move a story into Ready, then find upcoming deadlines in Calendar and Today. The demo runs locally with SQLite.
+
+The examples use fictional data in dark mode. Both light and dark modes are supported. [Artwork terms](ARTWORK.md)
+
 | I want to… | Start here |
 | --- | --- |
 | Use Windows offline | [Build and run WinUI](docs/windows.md). Local mode uses SQLite. No server or subscription is required. |

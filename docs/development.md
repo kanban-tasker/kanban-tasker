@@ -43,7 +43,7 @@ docker compose ps
 
 The API shares the identity container's network namespace so the browser and API agree on the loopback issuer. The identity health check requests the realm's discovery document. Wait for [API readiness](http://127.0.0.1:51470/health/ready) to return HTTP 200 before signing in, including when using Compose with `--wait`. Stop this example with `docker compose down` and keep the volumes.
 
-To add the browser later, set `BOARDS_WEB_DIR` to the absolute React checkout path, then run `docker compose up --build -d web` in the same project. Keep the API settings and volumes in place.
+To add the browser later, set `BOARDS_WEB_DIR` to the absolute React checkout path, then run `docker compose up --build -d api web` in the same project. Keep the API settings and volumes in place.
 
 ### Docker network addresses
 
