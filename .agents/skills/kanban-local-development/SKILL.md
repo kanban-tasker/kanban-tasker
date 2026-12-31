@@ -1,6 +1,6 @@
 ---
 name: kanban-local-development
-description: Use when building, testing or debugging the API, MCP or WinUI in this repository, including local Compose startup, first sign-in, or Windows Local and Cloud behavior.
+description: Build, test or debug the .NET API and WinUI, including API-only startup, first sign-in, and Windows Local and Cloud behavior.
 ---
 
 # Test Kanban Tasker locally
@@ -26,6 +26,8 @@ dotnet build src/KanbanTasker.WinUI -c Release -p:Platform=x64 -p:GenerateAppxPa
 The unsigned build checks compilation only. For interaction tests follow the [Windows guide](../../../docs/windows.md) in an isolated test profile. Check the package identity before registration. Create a local task and step, close the app fully and reopen it offline. Verify both persist and remain editable. For Cloud, repeat against the local API, reload the workspace and check access after switching accounts. Keep the original installation and SQLite files intact.
 
 ## Check the local API
+
+For a full independent stack or optional Compose services, use [self-hosting](../kanban-self-hosting/SKILL.md). For agent permissions and revocation, use [MCP testing](../kanban-mcp-testing/SKILL.md).
 
 Choose either Compose or the [host debugger](../../../docs/development.md). They share ports and use different settings. For Compose, use PowerShell 7.4+, Docker Compose v2 and Linux containers. Check the project name in [compose.yaml](../../../compose.yaml) and inspect `docker compose ls` before starting. Another checkout may own the same project or ports.
 

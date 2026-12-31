@@ -187,7 +187,7 @@ These are platform or tooling variables rather than nested option fields. Only t
 
 ## Local tooling and Compose
 
-The [base stack](../compose.yaml) fixes the loopback web/API URLs. Client build arguments are public. Rebuild the web image after changing them. For direct sign-in, see [the provider overlay](../compose.providers.yaml).
+The [base stack](../compose.yaml) fixes the loopback web/API URLs. Client build arguments are public. Rebuild the web image after changing them. Use the [Compose options table](development.md#optional-compose-examples) to select services and overrides. For direct sign-in, see [the provider overlay](../compose/providers.yaml).
 
 | Input | Meaning |
 | --- | --- |
