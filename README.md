@@ -8,7 +8,7 @@ Organize tasks on boards, plan work in Today and Calendar, and keep steps, lists
 
 [Plan a journal issue on Windows (31 s, silent MP4)](docs/demos/windows-editorial-board.mp4) · Check off a step on the Alpine Journal board, move a story into Ready and review deadlines in Calendar and Today. The demo uses local SQLite storage.
 
-The examples use fictional data in dark mode. Both light and dark modes are supported. [Artwork terms](ARTWORK.md)
+The examples use fictional data in dark mode. Both light and dark modes are supported.
 
 | I want to… | Start here |
 | --- | --- |
@@ -36,7 +36,7 @@ Choose one path. Run commands from this directory.
 
 ## Container quick start
 
-This local example runs the API, PostgreSQL 18, a disposable Keycloak realm for sign-in, and the React app. It stores files in a Docker volume. You need PowerShell 7.4+, Docker Compose v2 with Linux containers, and two compatible source checkouts. No Azure account, payment service or external identity registration is required.
+This local example runs the API, PostgreSQL 18, a disposable Keycloak realm for sign-in, and the React app. It stores files in a Docker volume. You need PowerShell 7.4+, the Docker Compose plugin with Linux containers, and two compatible source checkouts. No Azure account, payment service or external identity registration is required.
 
 1. Clone [the React client](https://github.com/kanban-tasker/kanban-tasker-web-react) beside this checkout. The default layout is `kanban-tasker/` and `kanban-tasker-web-react/` in the same parent directory. For another layout, set `$env:BOARDS_WEB_DIR` to the absolute React checkout path. Use a private directory and keep ports 51470–51472 available. Run `docker compose ls` first. If another checkout owns the `boards-sandbox` project, choose a separate project name and free the ports before starting.
 2. In a fresh API checkout, run the following from the repository root. The first command creates random passwords, session keys and a local settings file in the ignored `.community/compose` directory. Run it **once**. Keep these files private.
@@ -54,7 +54,9 @@ Stop with `docker compose down`. Resume with `docker compose up -d`. Retain the 
 
 If Docker reports that all predefined address pools have been fully subnetted, keep the generated credentials and [choose an unused subnet](docs/development.md#docker-network-addresses).
 
-For the API without React, a local debugger, optional Admin, alternative storage or startup failures, see the [development guide](docs/development.md).
+The [default stack](compose.yaml) needs only the API and React checkouts. For the optional Admin site, [configure its sign-in](docs/development.md#optional-admin-site) and run `docker compose --profile admin up --build -d`. The default command leaves Admin off.
+
+See [Compose options and migration](docs/development.md#optional-compose-examples) for direct provider login, a disposable Billing catalog, blob storage or explicit migrations. The [development guide](docs/development.md) also covers the API without React and debugging outside Docker.
 
 ## Choose what to run
 

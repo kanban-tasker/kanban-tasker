@@ -11,4 +11,8 @@ Start with the [architecture and project map](docs/architecture.md). Follow its 
 
 ## Verify the change
 
-Use the [local development skill](.agents/skills/kanban-local-development/SKILL.md) for API, MCP, Compose or WinUI checks. Add a regression test for a fix. The solution tests and the [Windows build](docs/windows.md) are separate checks. Report which profiles, databases and client modes you exercised and which need follow-up.
+- Use [local development](.agents/skills/kanban-local-development/SKILL.md) for API builds, unit tests and Windows Local or Cloud behavior.
+- Use [self-hosting](.agents/skills/kanban-self-hosting/SKILL.md) for independent installation, Compose variants and cross-client acceptance.
+- Use [MCP testing](.agents/skills/kanban-mcp-testing/SKILL.md) for a real agent connection, consent, workspace access and disconnection.
+
+Add a regression test for a fix. The solution tests and the [Windows build](docs/windows.md) are separate checks. Report which profiles, databases and client modes you exercised and which need follow-up.
