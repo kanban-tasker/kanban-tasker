@@ -17,7 +17,6 @@
 
     <Page.Resources>
         <textConverters:StringToColorConverter x:Key="PriorityBrushConverter" />
-        <textConverters:StringToTimeSpanConverter x:Key="StringToTimeSpanConverter" />
         <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <converters:CountToVisibilityConverter x:Key="NonEmptyCountToVisibilityConverter" />
         <converters:StringNotEmptyToVisibilityConverter x:Key="StringNotEmptyToVisibilityConverter" />
@@ -178,10 +177,10 @@
                         <StackPanel Spacing="10">
                             <TextBlock FontWeight="SemiBold" Text="Schedule" />
                             <CalendarDatePicker
-                                Date="{x:Bind ViewModel.CurrentTask.DueAt, Mode=TwoWay}"
+                                Date="{x:Bind ViewModel.CurrentTask.PickerDueDate, Mode=TwoWay}"
                                 Header="Due date"
                                 PlaceholderText="Choose date" />
-                            <TimePicker Header="Due time" Time="{Binding CurrentTask.TimeDue, Mode=TwoWay, Converter={StaticResource StringToTimeSpanConverter}}" />
+                            <TimePicker Header="Due time" SelectedTime="{x:Bind ViewModel.CurrentTask.PickerDueTime, Mode=TwoWay}" />
                             <CalendarDatePicker
                                 Date="{x:Bind ViewModel.CurrentTask.StartAt, Mode=TwoWay}"
                                 Header="Start date"

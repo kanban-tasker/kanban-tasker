@@ -10,9 +10,18 @@
 | External identity registration and callback URLs | [Sign-in](installation-profiles.md#choosing-a-login-service) |
 | Product events and checkout | [Independent Billing](independent-billing.md) |
 
-## Publisher workstation testing
+## Which file am I changing?
 
-The standard independent and hosted builds ignore the following publisher-only settings. A trusted Development build can select a separate Google client for local store tests with `Publisher__PlayLocal=true`, `Publisher__PlayLocalGoogleClientId` and the two `Publisher__PlayLocalGoogleParties__0` and `__1` entries for Android and Apple. This replaces the usual Development Google audience and both native parties. Do not add other parties to the normal list. The Google browser broker needs its own `Publisher:PlayLocalGoogleServerClientSecret` in the publisher project's User Secrets. Without it, direct ID token validation remains available and code exchange stays unavailable. Never put that value into a client, launch file or Git.
+The API needs an explicit installation profile and its own credentials. A new clone has no preconfigured server. Choose the row that matches how you launch the process.
+
+| Process | Source of settings | First step |
+| --- | --- | --- |
+| Independent Windows app | [Packaged defaults](../src/KanbanTasker.WinUI/Configuration/appsettings.json), then `%LOCALAPPDATA%\KanbanTaskerCommunity\appsettings.Local.json` for supported overrides | No override needed to use SQLite. For Cloud, configure your [server and sign-in](windows.md#connect-to-your-own-server). |
+| API in Docker Compose | `.community/compose/appsettings.Local.json` mounted in the API container | [Generate the sandbox](../README.md#container-quick-start) once with `-Compose`. The optional [Billing overlay](development.md#optional-billing-demo) mounts `.community/compose/connected.json` instead. |
+| API under a local debugger | `src/KanbanTasker.Api/appsettings.Local.json` in Development | [Generate the host settings](development.md#run-the-api-from-source) without `-Compose`. Container service names are unavailable to a host process. |
+| API on your server | Runtime configuration and your secret store | Start with the [hosting example](hosting.md#example-settings) and review the [option defaults](options.md). |
+
+Restart the affected process after a change. Keep generated files and credentials outside Git. Changing a Windows override has no effect on the server.
 
 ## Load order and notation
 
@@ -196,3 +205,14 @@ The [base stack](../compose.yaml) fixes the loopback web/API URLs. Client build 
 | `VITE_APPLE_SIGN_IN_ENABLED` | Defaults to false. Select only after setting up server-side Apple sign-in. |
 
 `New-LocalSandbox.ps1` uses `-Compose` to generate container inputs and `-Azurite` to choose Blob emulation in that stack. Without `-Compose` it starts three local dependencies and uses Azurite. `Connect-DemoBilling.ps1` takes no parameters. It reads the disposable service handoff and writes the separate connected settings file. See [the exact commands](development.md).
+
+## Publisher workstation testing
+
+Only a trusted publisher Development build reads the local store settings below. See [connect an existing publisher profile](build-profiles.md#connect-an-existing-publisher-profile).
+
+| Setting | Purpose |
+| --- | --- |
+| `Publisher__PlayLocal=true` | Select a separate Google registration for local store testing. |
+| `Publisher__PlayLocalGoogleClientId` | Replace the usual Development Google audience. |
+| `Publisher__PlayLocalGoogleParties__0` and `Publisher__PlayLocalGoogleParties__1` | Replace the two permitted native parties for Android and Apple. Keep the normal list unchanged. |
+| `Publisher:PlayLocalGoogleServerClientSecret` | Supply through the publisher project's User Secrets for the Google browser broker. Without it, direct ID token validation remains available and code exchange stays unavailable. Never put this value into a client, launch file or Git. |

@@ -355,7 +355,7 @@ public sealed partial class TaskSchedulerViewModel : Observable
             {
                 if (value && EditorDueDate == null)
                 {
-                    EditorDueDate = StartOfDay(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _editorZone));
+                    EditorDueDate = TaskDatePresentation.PickerDate(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _editorZone), _editorZone);
                 }
 
                 OnPropertyChanged(nameof(IsDueTimeEnabled));
@@ -399,7 +399,7 @@ public sealed partial class TaskSchedulerViewModel : Observable
             {
                 if (value != null && wasEmpty)
                 {
-                    EditorEndTime = EditorStartDate == value
+                    EditorEndTime = EditorStartDate?.Date == value?.Date
                         ? EditorStartTime.Add(TimeSpan.FromMinutes(30))
                         : DefaultScheduleTime.Add(TimeSpan.FromMinutes(30));
                 }
@@ -952,9 +952,9 @@ public sealed partial class TaskSchedulerViewModel : Observable
         OnPropertyChanged(nameof(IsEndTimeEnabled));
     }
 
-    private static void SetEditorDateTime(DateTimeOffset? value, Action<DateTimeOffset?> setDate, Action<TimeSpan> setTime)
+    private void SetEditorDateTime(DateTimeOffset? value, Action<DateTimeOffset?> setDate, Action<TimeSpan> setTime)
     {
-        setDate(value == null ? null : StartOfDay(value.Value));
+        setDate(TaskDatePresentation.PickerDate(value, _editorZone));
         // The control edits minutes; retain finer precision only in the original snapshot.
         setTime(value is { } instant ? new TimeSpan(instant.Hour, instant.Minute, 0) : DefaultScheduleTime);
     }
