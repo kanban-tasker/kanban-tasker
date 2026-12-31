@@ -32,9 +32,10 @@ The [project map](architecture.md) lists all five suites. [Build Windows separat
 | [Host debugger](#run-the-api-from-source) | `dotnet run` | Local Keycloak, PostgreSQL and Azurite containers | Optional |
 | [Native Windows](windows.md) | Optional | SQLite in Local mode | Unused |
 
-For the API-only Compose path use the same prerequisites as the browser example. Run the generator once. Selecting the API also starts its dependencies.
+For the API-only Compose path use the same Docker and PowerShell prerequisites as the browser example. Run the generator once. Selecting the API also starts its dependencies. Without a React checkout, use a temporary web context in this shell and target only `api`.
 
 ~~~powershell
+$env:BOARDS_WEB_DIR = '.'
 ./tools/New-LocalSandbox.ps1 -Compose
 docker compose up -d --build api
 docker compose ps
@@ -42,9 +43,25 @@ docker compose ps
 
 The API shares the identity container's network namespace so the browser and API agree on the loopback issuer. The identity health check requests the realm's discovery document. Wait for [API readiness](http://127.0.0.1:51470/health/ready) to return HTTP 200 before signing in, including when using Compose with `--wait`. Stop this example with `docker compose down` and keep the volumes.
 
+To add the browser later, set `BOARDS_WEB_DIR` to the absolute React checkout path, then run `docker compose up --build -d web` in the same project. Keep the API settings and volumes in place.
+
+### Docker network addresses
+
+If Docker reports that all predefined address pools are fully subnetted, use a [Compose override](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/). Check existing Docker network ranges, LAN and VPN routes first. Choose a free private subnet. Save the following as `../local-network.yaml` outside Git, replacing the example range if it overlaps.
+
+~~~yaml
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.210.240.0/27
+~~~
+
+Keep the generated settings. Pass the same files and project name for every operation. For example, start the API with `docker compose -f compose.yaml -f ../local-network.yaml up --build -d api`. Include any optional overlays between those two files. Leave unrelated networks in place.
+
 ## Run the API from source
 
-Install PowerShell 7.4+, Docker with Linux containers and the .NET SDK. Leave ports 51470–51474 free. The [sandbox generator](../tools/New-LocalSandbox.ps1) without `-Compose` starts three containers and writes `src/KanbanTasker.Api/appsettings.Local.json` and the ignored `.community` directory. The API process runs directly on the host. The container-only settings use Docker hostnames and will not work here.
+Install PowerShell 7.4+, Docker with Linux containers and the .NET SDK. Leave ports 51470–51474 free. Check `docker ps -a --filter name=boards-local` first. If an older setup owns these names, use its original checkout or a separate Docker context. The [sandbox generator](../tools/New-LocalSandbox.ps1) without `-Compose` starts three containers and writes `src/KanbanTasker.Api/appsettings.Local.json` and the ignored `.community` directory. The API process runs directly on the host. The container-only settings use Docker hostnames and will not work here.
 
 ~~~powershell
 ./tools/New-LocalSandbox.ps1
@@ -66,7 +83,9 @@ curl.exe -fsS http://127.0.0.1:51470/health/live
 curl.exe -fsS http://127.0.0.1:51470/health/ready
 ~~~
 
-On Linux or macOS use `curl`. Development also maps OpenAPI and Scalar. For the browser, run the React checkout using its local instructions on `http://127.0.0.1:51472` with the API above. Choose single sign-on and use the disposable credentials in `.community/realm.json`. For the Compose example the file is `.community/compose/realm.json` instead. Never copy either file into an issue or client.
+On Linux or macOS use `curl`. Both health endpoints should return HTTP 200. The Development API also serves [OpenAPI](http://127.0.0.1:51470/openapi/v1.json) and [Scalar](http://127.0.0.1:51470/scalar/v1). From a terminal with no session, `curl.exe -i http://127.0.0.1:51470/api/v1/workspaces` should return HTTP 401. This checks that workspace access still requires sign-in.
+
+For the browser, run the React checkout using its local instructions on `http://127.0.0.1:51472` with the API above. Choose single sign-on and use the disposable credentials in `.community/realm.json`. For the Compose example the file is `.community/compose/realm.json` instead. Never copy either file into an issue or client.
 
 To stop, exit the API first with Ctrl+C, then run the first command below. Use the second command on your next session, wait for discovery again, and restart the API without regenerating settings.
 
@@ -172,6 +191,7 @@ Open [Users](http://localhost:5176/users). Verify an authorized operator can sig
 | Symptom | First checks |
 | --- | --- |
 | Existing installation or container name conflict | Identify which checkout, Compose project and volumes own the state. Reuse its settings or choose a fresh isolated installation. Never regenerate keys over a working database. |
+| `Select an explicit installation profile` | Confirm that you generated the [right settings file](configuration.md#which-file-am-i-changing) for the way you started the API, selected Development for a local demo and matched `Installation__Profile` to `Billing__Enabled`. |
 | API stays unavailable | Check `docker compose ps`, identity discovery, database readiness and migration status. Inspect logs privately. A killed API may need up to two minutes to release its admission lease. |
 | Sign-in loops or email denied | Match the exact issuer, callback, browser origin and CORS. Use the generated account for this installation. The `denied` account returning 403 is intentional. |
 | Wrong profile or stale connection string | Confirm the host environment and any User Secrets or environment overrides. See [load order](configuration.md#load-order-and-notation). |

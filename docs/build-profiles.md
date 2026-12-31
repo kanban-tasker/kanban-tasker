@@ -9,7 +9,14 @@ For everyday development, open [the Windows project](../src/KanbanTasker.WinUI/K
 | Use your own Billing service | Set `Installation__Profile=SelfHostedWithBilling` on the API. Configure service authentication, catalog, trusted return URLs and event handling. | The server determines plan access. An unavailable Billing service cannot grant paid rights. |
 | Build an operator's existing distribution | Use only that publisher's reviewed identity, settings and signing authority. Keep these in a dedicated worktree. | The package retains the operator's identity, callbacks, update path and data location. |
 
-`Managed` is an operator deployment profile with required Billing and provider authentication. Selecting Release in a new clone **does not** turn on a hosted account. Debug, Staging and Release are build configurations. They are separate from the hosting choice.
+## Do I need a Staging configuration?
+
+You can develop locally and run an independent server without Staging. These choices serve different purposes.
+
+- **Windows build configuration** — Use Debug or Release. An operator can supply a separate build with the `STAGING` symbol. [Client startup](../src/KanbanTasker.WinUI/Services/ServiceConfiguration.cs) selects the host environment separately from the URLs in the settings files. Selecting Release in a new clone does not connect it to a hosted account.
+- **API host environment** — Development enables [local overrides](configuration.md#load-order-and-notation). A persistent installation should follow the [hosting guide](hosting.md). If you operate a separate test environment, give it independent origins, provider callbacks, data stores and credentials.
+- **API installation profile** — `SelfHosted` and `SelfHostedWithBilling` select whether to use your own Billing service. `Managed` is an operator deployment profile requiring Billing and provider authentication.
+- **Windows storage choice** — Local keeps tasks on this PC. Cloud uses the selected server. You can [disable Cloud](windows.md#run-only-on-this-device) without configuring a server.
 
 ## One-time setup
 

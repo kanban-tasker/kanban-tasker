@@ -24,7 +24,7 @@ Get-AppxPackage -Name Community.KanbanTasker | Select-Object Name, Version, Inst
 
 The [independent manifest](../src/KanbanTasker.WinUI/Package.appxmanifest) uses `Community.KanbanTasker` with publisher `CN=Community.KanbanTasker`. If that identity is already installed, preserve its data and review the installation path before replacing it. For a fresh test profile with the package dependencies installed and the expected identity, run `Add-AppxPackage -Register $manifest`. Launch from Start. Keep that output folder intact while the loose package is registered.
 
-Choose Local mode. Create a board, a task and a step. Close the app completely and reopen it with the API unavailable. The same task should remain editable. Close the app before backing up its complete data directory, including SQLite journals and attachment files.
+Choose Local mode. A fresh local database starts with **My Workspace**, a **Personal Tasks** board and two sample tasks. Create a board, a task and a step. Close the app completely and reopen it with the API unavailable. The same task should remain editable. Close the app before backing up its complete data directory, including SQLite journals and attachment files.
 
 ## Run only on this device
 
@@ -92,7 +92,7 @@ Use colon-separated names below as nested JSON objects. These are public client 
 | `Backend:HealthPath`, `Backend:HealthTimeoutSeconds` | `/health` and 3 seconds. Probe timeout is constrained to 1–30 seconds. |
 | `Authentication:Mode` | `Oidc` or `Providers`. Use one mode and match the API. |
 | `Authentication:Microsoft:Enabled`, `Authentication:Google:Enabled`, `Authentication:AppleSignIn:Enabled` | false by default. In Providers mode turn on at least one. In OIDC mode leave all off. |
-| `Backend:Scopes` | For Microsoft, the first array entry must end in `/access_as_user`. |
+| `Backend:Scopes` | For Microsoft, the first array entry (`Backend:Scopes:0`) must end in `/access_as_user`. |
 | `Graph:ClientId`, `Graph:Authority` | Desktop client GUID for Microsoft. Authority defaults to `https://login.microsoftonline.com/common`. |
 | `Graph:UseBroker`, `Graph:FallbackToBrowser` | false and true respectively. Control broker use and browser fallback. |
 | `Graph:BrokerRedirectUri`, `Graph:BrowserRedirectUri` | Derived from the desktop client ID for the broker and `http://localhost` for the browser. Match the registration. |
