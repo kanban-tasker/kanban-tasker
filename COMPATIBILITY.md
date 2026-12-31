@@ -14,6 +14,16 @@ Try an existing workspace and a new account. Verify one default workspace on rep
 
 ## Compatibility checks for v0.1.0
 
+From a full clone of this repository, open the exact source used for these checks in a new sibling directory. Run in Bash with an unused destination.
+
+```sh
+git fetch --no-tags origin refs/tags/v0.1.0 &&
+  test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "bd7d03bd8b5c51b99870763128dfc1d9ce04d8aa" &&
+  git worktree add --detach ../kanban-tasker-v0.1.0 bd7d03bd8b5c51b99870763128dfc1d9ce04d8aa
+```
+
+When moving from an earlier build, preserve the Windows package identity and local database. Start the API against an isolated copy with matching data protection keys and attachment storage before trying an upgrade. The React pairing below used the independent profile with Billing disabled.
+
 | Component | Counterpart | What was verified |
 | --- | --- | --- |
 | API 2.1.54 | [React 0.2.40](https://github.com/kanban-tasker/kanban-tasker-web/tree/v0.1.0), PostgreSQL 18, Keycloak 26.5.5 | A local SelfHosted installation accepted the owner and a separate member, rejected a disallowed account, preserved sign-in after reload and denied the member access to the owner's attachment. Billing was off. |
