@@ -135,7 +135,40 @@ Active and pending task uploads count against logical quotas. A retry reuses its
 
 ## Optional integrations
 
-- **Email.** Keep it disabled for an isolated trial. Set the sender, reply, support and feedback addresses and the Cloud, Windows and privacy HTTPS destinations before enabling it. Configure SMTP with STARTTLS or Postmark. Only a Development capture on `127.0.0.1` may use unencrypted SMTP. Review queued recipients before restoring delivery.
+- **Email.** Keep it disabled for an isolated trial. Configure SMTP with STARTTLS or Postmark and [verify feedback routing](#verify-feedback-routing) before enabling delivery.
 - **Push.** Configure each transport and its own registrations. Verify permission, reminder delivery, navigation, opt-out and revocation on the intended clients. The independent Windows package blocks hosted Windows push.
 - **MCP.** Follow the [operator setup](mcp-setup.md) to configure PostgreSQL, OAuth, dedicated certificates, the recovery epoch and approved clients. [Test authorization and revocation](mcp.md#verify-access-and-disconnect) before enabling writes.
 - **Billing.** Upgrade the separate Billing database and verify Billing and its workers before starting a dependent API. Do not seed a populated installation. An unavailable service must never grant paid access.
+
+## Verify feedback routing
+
+Both independent profiles accept feedback with email disabled. **Enabling delivery can send earlier submissions.** The [recovery worker](../src/KanbanTasker.Api/Feedback/FeedbackSupportEmailRecoveryService.cs) looks for completed feedback without an outbox record. Review old submissions as well as queued recipients before turning on delivery or restoring a backup. Changing the destination does not rewrite existing outbox records.
+
+Set `Feedback__SupportEmail` to one mailbox authorized to read feedback, including the account details and screenshots. `Email__SupportEmail` supplies the help address in transactional messages. The two addresses can differ. The contact checkbox controls permission to reply. It does not anonymize a report.
+
+### Local delivery check
+
+Use a fresh [Compose sandbox](../README.md#container-quick-start) with synthetic data. Do not use a real mailbox, forwarding rule or relay.
+
+1. Start an SMTP capture service without outbound delivery. In Compose the API shares the `identity` network namespace. Give the capture container `network_mode: service:identity` and listen on `127.0.0.1:1025`. Expose only the viewer through a loopback port on `identity`. A capture process on the host is outside the API container's loopback interface.
+2. Leave `Email__Enabled=false`. Sign in as the generated owner and submit one report with a small PNG. Check that the submission completes and the mailbox stays empty.
+3. For this disposable Development API only, add these environment variables to the `api` service in a local Compose override. Keep the override outside version control.
+
+   ```yaml
+   environment:
+     Email__Enabled: "true"
+     Email__Provider: Smtp
+     Email__Smtp__Host: 127.0.0.1
+     Email__Smtp__Port: "1025"
+     Email__Smtp__UseStartTls: "false"
+     Email__FromAddress: notifications@example.invalid
+     Email__ReplyToAddress: replies@example.invalid
+     Email__SupportEmail: help@example.invalid
+     Feedback__SupportEmail: triage@example.invalid
+     Email__CloudAppUrl: https://cloud.example.invalid
+     Email__WindowsAppUrl: https://example.invalid/windows
+     Email__PrivacyPolicyUrl: https://example.invalid/privacy
+   ```
+
+4. Recreate the API with the override. Submit a different report. Allow a recovery sweep for the earlier report. The worker schedules sweeps five minutes apart and the outbox polls every 30 seconds by default. Expect one message per report at `triage@example.invalid` and none at `help@example.invalid`. Check the text and HTML links, expiration and downloaded image. Treat a screenshot link as a credential until it expires. Never paste it into a ticket or log.
+5. Recreate the API with an empty `Feedback__SupportEmail`, then a malformed value. Both starts should fail with the setting name. Disable email again and remove the capture override. Outside Development supply real, operator-controlled mailboxes and HTTPS URLs. Unencrypted SMTP is allowed only for a Development capture on `127.0.0.1`.

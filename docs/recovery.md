@@ -99,3 +99,13 @@ For a paused installation, a transfer client should complete a read-only compari
 | Verify rollback | Add a file on the destination, pause again and repeat the comparison in reverse. Confirm that the new file and the original ZIP both open after returning to the previous provider. |
 
 Reissue download links through the API after switching. Old transfer grants and provider URLs can still point at the original store. Keep the previous store private, block writes and allow outstanding links to expire before decommissioning it.
+
+### Exercise a round trip with disposable data
+
+Use one isolated installation and a migration client implementing the contracts above. Keep the same database, account identities and encryption keys through each switch. Use the [local sign-in example](../README.md#container-quick-start), [Azurite](development.md#blob-emulator) and [a private S3 test bucket](development.md#s3-compatible-storage). Keep each provider's configuration separate. Do not regenerate the sandbox between switches.
+
+1. On disk, create one private task with a small text file, submit feedback with a PNG to a [local capture mailbox](hosting.md#verify-feedback-routing) and request a workspace export. Download the ZIP before it expires. Record all three files' lengths and hashes. For example, run `Get-FileHash -Algorithm SHA256 -LiteralPath ./example.zip` on a downloaded copy.
+2. Pause writes and copy to Azurite. Repeat the comparison. Expect no additional writes. Sign back in through the web client, reload and compare the original file and the same export job's ZIP. Add a second file and a distinct feedback screenshot. Open the new link from the capture mailbox.
+3. Repeat with S3 and its own empty metadata directory. Add a third file and screenshot. Pause again and reconcile back to disk. Check for existing identical files and conflicting objects before writing any additions.
+4. On disk, verify all three task files, all retained screenshots and the original ZIP against the manifest. Sign in as the separate member. Confirm that requesting a new download link for the owner's attachment fails. A previously issued signed URL does not test workspace authorization.
+5. Take a fresh backup of the reconciled installation. [Restore to separate volumes](#practice-with-the-default-compose-example), verify the key ring and repeat the owner and member checks. Only use this small trial to validate the file classes it exercised. Test interrupted uploads, outstanding deletions and large exports separately if applicable.
