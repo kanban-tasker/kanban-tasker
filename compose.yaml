@@ -50,7 +50,7 @@ services:
       - state:/state
   web:
     build:
-      context: ${BOARDS_WEB_DIR:-../kanban-tasker-web-react}
+      context: ${BOARDS_WEB_DIR:-../kanban-tasker-web}
       dockerfile: community/Dockerfile
       args:
         VITE_API_BASE_URL: http://127.0.0.1:51470

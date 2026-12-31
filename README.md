@@ -38,7 +38,7 @@ Choose one path. Run commands from this directory.
 
 This local example runs the API, PostgreSQL 18, a disposable Keycloak realm for sign-in, and the React app. It stores files in a Docker volume. You need PowerShell 7.4+, the Docker Compose plugin with Linux containers, and two compatible source checkouts. No Azure account, payment service or external identity registration is required.
 
-1. Clone [the React client](https://github.com/kanban-tasker/kanban-tasker-web-react) beside this checkout. The default layout is `kanban-tasker/` and `kanban-tasker-web-react/` in the same parent directory. For another layout, set `$env:BOARDS_WEB_DIR` to the absolute React checkout path. Use a private directory and keep ports 51470–51472 available. Run `docker compose ls` first. If another checkout owns the `boards-sandbox` project, choose a separate project name and free the ports before starting.
+1. Clone [the React client](https://github.com/kanban-tasker/kanban-tasker-web) beside this checkout. The default layout is `kanban-tasker/` and `kanban-tasker-web/` in the same parent directory. For another layout, set `$env:BOARDS_WEB_DIR` to the absolute React checkout path. Use a private directory and keep ports 51470–51472 available. Run `docker compose ls` first. If another checkout owns the `boards-sandbox` project, choose a separate project name and free the ports before starting.
 2. In a fresh API checkout, run the following from the repository root. The first command creates random passwords, session keys and a local settings file in the ignored `.community/compose` directory. Run it **once**. Keep these files private.
 
    ~~~powershell
