@@ -63,3 +63,6 @@ coverage/
 **/AppPackages/
 **/Package.StoreAssociation.xml
 **/*.csproj.user
+
+# Regenerate these from the release checkout.
+/release-inventory/
