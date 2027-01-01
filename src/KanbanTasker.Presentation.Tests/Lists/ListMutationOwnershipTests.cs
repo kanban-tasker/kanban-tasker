@@ -10,6 +10,205 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed partial class ListsViewModelTagTests
 {
     [Fact]
+    public async Task SavingAnItemDoesNotCloseTheSameCardReopenedDuringRefresh()
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 10, ListId = 1, Title = "Original" });
+        using var model = CreateSubject(lists, new FakeTagCatalogService());
+        await model.InitializeAsync();
+        var original = Assert.Single(Assert.Single(model.ItemGroups).Items).Item;
+        model.OpenItemEditor(original);
+        model.EditorItemTitle = "Saved title";
+        var refreshing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        lists.BeforeItems = () =>
+        {
+            refreshing.SetResult();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+        };
+        var save = model.SaveEditorAsync();
+        try
+        {
+            await refreshing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Same(original, Assert.Single(Assert.Single(model.ItemGroups).Items).Item);
+            model.OpenItemEditor(original);
+            model.EditorItemTitle = "New draft";
+        }
+        finally { release.Set(); }
+        await save.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(model.IsEditorOpen);
+        Assert.True(model.EditorInputsEnabled);
+        Assert.Equal("New draft", model.EditorItemTitle);
+        Assert.Equal("Saved title", lists.GetItem(1, 10)!.Title);
+        Assert.Equal(1, lists.SaveCount);
+    }
+
+    [Theory]
+    [InlineData("quick add")]
+    [InlineData("next title")]
+    [InlineData("retyped title")]
+    [InlineData("item editor")]
+    [InlineData("replacement editor")]
+    [InlineData("quick away")]
+    [InlineData("quick away with new title")]
+    [InlineData("editor away")]
+    [InlineData("another workspace")]
+    [InlineData("unload")]
+    public async Task LocalItemSaveAfterReselectionAcknowledgesOnlyTheOriginalDraft(string scenario)
+    {
+        var committed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var lists = new FakeListServices
+        {
+            AfterItemSave = () =>
+            {
+                committed.SetResult();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+            }
+        };
+        lists.Lists.Add(new() { Id = 2, Name = "Second" });
+        var workspace = new FakeWorkspaceSelectionService();
+        using var model = new KanbanTasker.Presentation.ViewModels.ListsViewModel(
+            lists, new FakeBoardServices(), workspace, new FakeTagCatalogService());
+        await model.InitializeAsync();
+        var editor = scenario is "item editor" or "replacement editor" or "editor away";
+        var away = scenario is "quick away" or "editor away" or "quick away with new title";
+        if (editor)
+        {
+            model.OpenNewItemEditor();
+            model.EditorItemTitle = "Send invitation";
+        }
+        else model.NewItemTitle = "Send invitation";
+        var save = editor ? model.SaveEditorAsync() : model.AddItemAsync();
+        try
+        {
+            await committed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(!editor, model.EditorInputsEnabled);
+            model.CurrentList = model.Lists[1];
+            if (!away) model.CurrentList = model.Lists[0];
+            else model.StatusText = "Other list";
+            if (scenario == "another workspace") workspace.Workspaces[0] = new() { Id = 7, Name = "Other workspace" };
+            if (scenario is "next title" or "quick away with new title") model.NewItemTitle = "Order lunch";
+            if (scenario == "retyped title")
+            {
+                model.NewItemTitle = string.Empty;
+                model.NewItemTitle = "Send invitation";
+            }
+            if (scenario == "replacement editor")
+            {
+                model.OpenNewItemEditor();
+                model.EditorItemTitle = "Order lunch";
+            }
+            if (scenario == "unload") model.Dispose();
+        }
+        finally { release.Set(); }
+        await save.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(away ? 2 : 1, model.CurrentList?.Id);
+        Assert.True(model.EditorInputsEnabled);
+        Assert.Equal(scenario == "replacement editor", model.IsEditorOpen);
+        if (scenario == "replacement editor") Assert.Equal("Order lunch", model.EditorItemTitle);
+        if (scenario is "next title" or "quick away with new title") Assert.Equal("Order lunch", model.NewItemTitle);
+        if (scenario is "unload" or "another workspace" or "retyped title")
+            Assert.Equal("Send invitation", model.NewItemTitle);
+        if (away)
+        {
+            Assert.Equal("Other list", model.StatusText);
+            model.CurrentList = model.Lists[0];
+        }
+        if (scenario is "quick add" or "quick away" or "editor away")
+        {
+            Assert.Empty(model.NewItemTitle);
+            Assert.False(model.AddItemCommand.CanExecute(null));
+            await model.AddItemAsync();
+            await model.SaveEditorAsync();
+        }
+        Assert.Equal(1, lists.SaveCount);
+    }
+
+    [Theory]
+    [InlineData("rejection")]
+    [InlineData("replacement")]
+    [InlineData("close")]
+    public async Task LocalEditorSaveLocksOnlyItsOwnInputsUntilCompletion(string scenario)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var lists = new FakeListServices
+        {
+            SaveListOverride = draft =>
+            {
+                entered.SetResult();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+                return new(draft) { Success = false, ErrorMessage = "Duplicate name" };
+            }
+        };
+        using var model = CreateSubject(lists, new FakeTagCatalogService());
+        await model.InitializeAsync();
+        model.OpenNewListEditor();
+        var states = new List<bool>();
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(model.EditorInputsEnabled)) states.Add(model.EditorInputsEnabled);
+        };
+        var save = model.SaveEditorAsync();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(model.EditorInputsEnabled);
+            if (scenario == "replacement") model.OpenNewItemEditor();
+            if (scenario == "close") model.CloseEditor();
+            Assert.Equal(scenario != "rejection", model.EditorInputsEnabled);
+        }
+        finally { release.Set(); }
+        await save.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(model.EditorInputsEnabled);
+        Assert.Equal([false, true], states);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalListSaveAfterSelectionKeepsTheNewChoiceAndAnyReplacementEditor(bool replaceEditor)
+    {
+        var committed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var lists = new FakeListServices
+        {
+            SaveListOverride = draft =>
+            {
+                committed.SetResult();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+                return new(new TaskListDto { Id = 3, Name = draft.Name }) { Success = true };
+            }
+        };
+        lists.Lists.Add(new() { Id = 2, Name = "Second" });
+        using var model = CreateSubject(lists, new FakeTagCatalogService());
+        await model.InitializeAsync();
+        model.OpenNewListEditor();
+        model.EditorListName = "Invitations";
+        var save = model.SaveEditorAsync();
+        try
+        {
+            await committed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            model.CurrentList = model.Lists[1];
+            if (replaceEditor)
+            {
+                model.OpenNewListEditor();
+                model.EditorListName = "Catering";
+            }
+        }
+        finally { release.Set(); }
+        await save.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(2, model.CurrentList?.Id);
+        Assert.Equal(replaceEditor, model.IsEditorOpen);
+        if (replaceEditor) Assert.Equal("Catering", model.EditorListName);
+        else Assert.Contains(model.Lists, list => list.Id == 3 && list.Name == "Invitations");
+        Assert.Equal(1, lists.ListSaveCount);
+    }
+
+    [Fact]
     public async Task AcknowledgedItemCreationSurvivesSearchChangeWithoutDuplicateRetry()
     {
         var pending = new TaskCompletionSource<TaskListItemDto>(TaskCreationOptions.RunContinuationsAsynchronously);

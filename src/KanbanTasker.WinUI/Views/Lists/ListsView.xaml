@@ -318,7 +318,8 @@
                     </Button>
                 </Grid>
 
-                <ScrollViewer Grid.Row="1" Padding="0,0,6,0">
+                <ScrollViewer Grid.Row="1" Padding="0,0,6,0"
+                              IsEnabled="{x:Bind ViewModel.EditorInputsEnabled, Mode=OneWay}">
                     <Grid>
                         <StackPanel
                             Spacing="14"

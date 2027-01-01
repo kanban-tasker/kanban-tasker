@@ -36,6 +36,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private string _selectedListNotes = string.Empty;
     private string _selectedListColorHex = DefaultListColorHex;
     private string _newItemTitle = string.Empty;
+    private long _newItemTitleVersion;
     private string _searchQuery = string.Empty;
     private string _statusText = "Create a list to start adding checklist items.";
     private string _loadErrorMessage = string.Empty;
@@ -45,6 +46,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private bool _isBusy;
     private bool _isLoading;
     private bool _isEditorOpen;
+    private bool _editorInputsEnabled = true;
     private string _editorMode = "None";
     private int _editorListId;
     private string _editorListName = string.Empty;
@@ -191,6 +193,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _newItemTitle, value))
             {
+                _newItemTitleVersion++;
                 ((AsyncRelayCommand)AddItemCommand).NotifyCanExecuteChanged();
             }
         }
@@ -303,12 +306,19 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public string SelectedListColor => NormalizeColorHex(CurrentList?.ColorHex);
 
+    public bool EditorInputsEnabled
+    {
+        get => _editorInputsEnabled;
+        private set => SetProperty(ref _editorInputsEnabled, value);
+    }
+
     public bool IsEditorOpen
     {
         get => _isEditorOpen;
         set
         {
             if (value) _editorOwnership = CurrentEditorOwnership();
+            else EditorInputsEnabled = true;
             SetProperty(ref _isEditorOpen, value);
         }
     }
@@ -596,23 +606,25 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 Notes = "Grouped checklist",
                 ColorHex = DefaultListColorHex,
                 IconKey = "List"
-            }, result =>
+            }, (result, select) =>
             {
                 if (result.Success)
-                {
-                    Lists.Add(result.Entity);
-                    CurrentList = result.Entity;
-                    StatusText = "New list created. Rename it when you are ready.";
-                }
+                    PublishSavedList(result.Entity, select, "New list created. Rename it when you are ready.");
                 else ApplyMutationFailure(result, "Unable to create list.");
             });
             if (saved) await RefreshCatalogAfterMutationAsync();
         });
     }
 
-    public void OpenNewListEditor()
+    private void ChangeEditor()
     {
         _editorGeneration++;
+        EditorInputsEnabled = true;
+    }
+
+    public void OpenNewListEditor()
+    {
+        ChangeEditor();
         _editorListId = 0;
         EditorListName = $"New List {ActiveListCount + 1}";
         EditorListNotes = "Grouped checklist";
@@ -629,7 +641,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             return;
         }
 
-        _editorGeneration++;
+        ChangeEditor();
         _editorListId = CurrentList.Id;
         EditorListName = CurrentList.Name;
         EditorListNotes = CurrentList.Notes;
@@ -646,7 +658,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             return;
         }
 
-        _editorGeneration++;
+        ChangeEditor();
         _editorItem = item;
         EditorItemTitle = item.Title;
         EditorItemNotes = item.Notes;
@@ -668,7 +680,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             return;
         }
 
-        _editorGeneration++;
+        ChangeEditor();
         _editorItem = new TaskListItemDto
         {
             ListId = CurrentList.Id,
@@ -690,7 +702,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public void CloseEditor()
     {
-        _editorGeneration++;
+        ChangeEditor();
         IsEditorOpen = false;
         EditorMode = "None";
         _editorItem = null;
@@ -717,6 +729,16 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         ApplyEditorItemTags(tags.Select(tag => tag.Name));
     }
 
+    private void PublishSavedList(TaskListDto saved, bool select, string status)
+    {
+        var existing = Lists.FirstOrDefault(list => list.Id == saved.Id);
+        if (existing is null) Lists.Add(saved);
+        else Lists[Lists.IndexOf(existing)] = saved;
+        if (!select) return;
+        CurrentList = saved;
+        StatusText = status;
+    }
+
     public async Task SaveCurrentListAsync()
     {
         if (CurrentList == null)
@@ -735,15 +757,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 IconKey = string.IsNullOrWhiteSpace(CurrentList.IconKey) ? "List" : CurrentList.IconKey,
                 SortOrder = CurrentList.SortOrder
             };
-            var saved = await SaveOwnedListAsync(draft, result =>
+            var saved = await SaveOwnedListAsync(draft, (result, select) =>
             {
-                if (result.Success)
-                {
-                    var index = Lists.IndexOf(Lists.First(item => item.Id == result.Entity.Id));
-                    Lists[index] = result.Entity;
-                    CurrentList = result.Entity;
-                    StatusText = "List saved.";
-                }
+                if (result.Success) PublishSavedList(result.Entity, select, "List saved.");
                 else StatusText = result.ErrorMessage ?? "Unable to save list.";
             });
             if (saved) await RefreshCatalogAfterMutationAsync();
@@ -752,16 +768,17 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public async Task SaveEditorAsync()
     {
-        if (!IsEditorOwnershipCurrent()) return;
-        if (IsListEditor)
+        if (IsBusy || !IsEditorOpen || !EditorInputsEnabled || !IsEditorOwnershipCurrent()) return;
+        var editor = _editorGeneration;
+        EditorInputsEnabled = false;
+        try
         {
-            await SaveEditorListAsync();
-            return;
+            if (IsListEditor) await SaveEditorListAsync();
+            else if (IsItemEditor) await SaveEditorItemAsync();
         }
-
-        if (IsItemEditor)
+        finally
         {
-            await SaveEditorItemAsync();
+            if (_editorGeneration == editor) EditorInputsEnabled = true;
         }
     }
 
@@ -800,6 +817,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         _pendingPlanLimit = null;
         await RunBusyAsync(async () =>
         {
+            var titleVersion = _newItemTitleVersion;
             var draft = new TaskListItemDto
             {
                 ListId = CurrentList.Id,
@@ -809,10 +827,10 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             };
             var outcome = await SaveOwnedItemAsync(draft, () =>
             {
-                NewItemTitle = string.Empty;
-                StatusText = "Item added.";
+                if (_newItemTitleVersion == titleVersion) NewItemTitle = string.Empty;
+                if (CurrentList?.Id == draft.ListId) StatusText = "Item added.";
             });
-            if (outcome == ListMutationOutcome.Applied) await RefreshItemsAsync();
+            if (outcome == ListMutationOutcome.Applied && CurrentList?.Id == draft.ListId) await RefreshItemsAsync();
         });
     }
 
@@ -844,8 +862,11 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var outcome = ListMutationOutcome.Rejected;
         await RunBusyAsync(async () =>
         {
-            outcome = await SaveOwnedItemAsync(item, () => StatusText = "Item saved.");
-            if (outcome == ListMutationOutcome.Applied) await RefreshItemsAsync();
+            outcome = await SaveOwnedItemAsync(item, () =>
+            {
+                if (CurrentList?.Id == item.ListId) StatusText = "Item saved.";
+            });
+            if (outcome == ListMutationOutcome.Applied && CurrentList?.Id == item.ListId) await RefreshItemsAsync();
         });
         return outcome;
     }
@@ -1400,16 +1421,11 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 SortOrder = existing?.SortOrder ?? ActiveListCount
             };
 
-            var saved = await SaveOwnedListAsync(draft, result =>
+            var saved = await SaveOwnedListAsync(draft, (result, select) =>
             {
                 if (result.Success)
                 {
-                    var savedList = Lists.FirstOrDefault(item => item.Id == result.Entity.Id);
-                    var index = savedList == null ? -1 : Lists.IndexOf(savedList);
-                    if (index >= 0) Lists[index] = result.Entity;
-                    else Lists.Add(result.Entity);
-                    CurrentList = result.Entity;
-                    StatusText = _editorListId == 0 ? "List created." : "List saved.";
+                    PublishSavedList(result.Entity, select, _editorListId == 0 ? "List created." : "List saved.");
                     CloseEditor();
                 }
                 else ApplyMutationFailure(result, "Unable to save list.");
@@ -1452,8 +1468,10 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         };
 
         var editorItem = _editorItem;
+        var editorGeneration = _editorGeneration;
         var outcome = await SaveItemAsync(item);
-        if (outcome == ListMutationOutcome.Applied && ReferenceEquals(editorItem, _editorItem))
+        if (outcome == ListMutationOutcome.Applied && editorGeneration == _editorGeneration
+            && ReferenceEquals(editorItem, _editorItem))
         {
             CloseEditor();
         }

@@ -550,6 +550,7 @@ public sealed partial class ListsViewModelTagTests
         public Action? BeforeConvert { get; set; }
         public Action? BeforeLists { get; set; }
         public Action? BeforeItems { get; set; }
+        public Action? AfterItemSave { get; set; }
         public int CopyCount { get; private set; }
         public (int ListId, int ItemId, int BoardId, string? Column) LastCopy { get; private set; }
         public RowOpResult<TaskDto> CopyResult { get; set; } = new(new TaskDto { Id = 42 }) { Success = true };
@@ -597,6 +598,7 @@ public sealed partial class ListsViewModelTagTests
                 _items.Add(item);
             }
 
+            AfterItemSave?.Invoke();
             return new RowOpResult<TaskListItemDto>(item) { Success = true };
         }
 
