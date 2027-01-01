@@ -9,6 +9,7 @@ using KanbanTasker.DataAccess.Queries;
 using KanbanTasker.Shared.Dto;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 
 namespace KanbanTasker.Application.Workspaces;
 
@@ -250,6 +251,38 @@ public sealed class WorkspaceProvisioningService(
 
     public async Task ArchiveWorkspaceAsync(int workspaceId, CancellationToken cancellationToken = default)
     {
+        // Different workspaces can share an account revision. PostgreSQL aborts one
+        // writer on conflict. Recheck ownership and every member in a fresh snapshot.
+        const int maxAttempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await ArchiveInTransactionAsync(workspaceId, cancellationToken);
+                break;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && !cancellationToken.IsCancellationRequested &&
+                                       IsAbortedArchive(ex))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(25 * attempt), cancellationToken);
+            }
+        }
+        taskReminderWakeupScheduler.RequestRefresh();
+    }
+
+    private static bool IsAbortedArchive(Exception error)
+    {
+        // EF wraps provider exceptions. Never replay an uncertain commit after a connection failure.
+        while ((error is DbUpdateException or InvalidOperationException) && error.InnerException is { } inner)
+            error = inner;
+        return error is PostgresException
+        {
+            SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected
+        };
+    }
+
+    private async Task ArchiveInTransactionAsync(int workspaceId, CancellationToken cancellationToken)
+    {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         await ownerAuthorization.AuthorizeAsync(db, workspaceId, includeArchived: false, cancellationToken);
@@ -280,7 +313,6 @@ public sealed class WorkspaceProvisioningService(
         await taskReminderJobService.SuspendForWorkspaceAsync(db, workspaceId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        taskReminderWakeupScheduler.RequestRefresh();
     }
 
     public async Task<WorkspaceDto> RestoreWorkspaceAsync(int workspaceId, CancellationToken cancellationToken = default)
