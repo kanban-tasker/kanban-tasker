@@ -11,6 +11,59 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed partial class ListsViewModelTagTests
 {
     [Theory]
+    [InlineData("archived")]
+    [InlineData("edited")]
+    [InlineData("filter")]
+    [InlineData("editor")]
+    public async Task HiddenLocalLinkRechecksTheDetailAndOwnerBeforeOpening(string change)
+    {
+        var lists = DispatchProxy.Create<IListServices, HiddenItemReader>();
+        using var model = new ListsViewModel(lists, new FakeBoardServices(), new FakeWorkspaceSelectionService(), new FakeTagCatalogService())
+        {
+            SearchQuery = "Unrelated search"
+        };
+        await model.InitializeAsync();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        ((HiddenItemReader)lists).ReadAgain = () =>
+        {
+            started.SetResult();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+            return change == "archived" ? null : new TaskListItemDto { Id = 10, ListId = 1, Title = "Current" };
+        };
+        var pending = model.SelectListItemForOpenAsync(1, 10);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (change == "filter") model.SearchQuery = "Different search";
+        if (change == "editor") model.OpenNewListEditor();
+        release.Set();
+        var selected = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        if (change == "edited")
+        {
+            Assert.NotNull(selected);
+            Assert.True(model.TryOpenItemEditor(selected));
+            Assert.Equal("Current", model.EditorItemTitle);
+        }
+        else Assert.Null(selected);
+        Assert.Equal(change == "archived", model.HasLoadError);
+    }
+
+    public class HiddenItemReader : DispatchProxy
+    {
+        private int _reads;
+        public Func<TaskListItemDto?> ReadAgain { get; set; } = () => null;
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args) => method?.Name switch
+        {
+            nameof(IListServices.GetLists) => new List<TaskListDto> { new() { Id = 1, Name = "List" } },
+            nameof(IListServices.GetItems) => new List<TaskListItemDto>(),
+            nameof(IListServices.GetItem) => ++_reads == 1
+                ? new TaskListItemDto { Id = 10, ListId = 1, Title = "Original" }
+                : ReadAgain(),
+            _ => throw new NotSupportedException()
+        };
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task LinkedLocalItemWaitsForTheCurrentReadUnlessTheFilterChanged(bool changeFilter)

@@ -1072,33 +1072,37 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var itemFilters = (SearchQuery.Trim(), ShowCompleted);
         var wasVisible = FindLinkedRow(listId, itemId, queryOwner) is not null;
         var local = queryOwner is null ? CaptureLocalListServices() : null;
-        ExpectedCloudReadResult<TaskListItemDto?> itemResult;
-        try
+        async Task<ExpectedCloudReadResult<TaskListItemDto?>> ReadDetailAsync()
         {
-            itemResult = queryOwner is not null
-                ? new ExpectedCloudReadResult<TaskListItemDto?>(
-                    await (_itemPageReader as IClientListDetailReader ?? throw new InvalidOperationException("The owned item reader is unavailable."))
-                        .ReadItemAsync(queryOwner.WorkspaceId, list.Id, itemId, queryOwner.Account, _catalogLifetime.Token), null)
-                : await RunExpectedCloudReadAsync(() =>
-                {
-                    if (!CurrentOwner()) throw new OperationCanceledException();
-                    return local!.GetItem(list.Id, itemId);
-                });
+            try
+            {
+                return queryOwner is not null
+                    ? new ExpectedCloudReadResult<TaskListItemDto?>(
+                        await (_itemPageReader as IClientListDetailReader ?? throw new InvalidOperationException("The owned item reader is unavailable."))
+                            .ReadItemAsync(queryOwner.WorkspaceId, list.Id, itemId, queryOwner.Account, _catalogLifetime.Token), null)
+                    : await RunExpectedCloudReadAsync(() =>
+                    {
+                        if (!CurrentOwner()) throw new OperationCanceledException();
+                        return local!.GetItem(list.Id, itemId);
+                    });
+            }
+            catch (OperationCanceledException) when (!CurrentOwner())
+            {
+                return new(null, null);
+            }
+            catch (Exception ex) when (queryOwner is not null && ex is
+                System.Net.Http.HttpRequestException or OperationCanceledException or TimeoutException or
+                UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException or
+                System.IO.IOException or CloudSessionRefreshUnavailableException or
+                KanbanApiUnavailableException or CloudEnvironmentAccessDeniedException or
+                CloudWorkspaceSignInRequiredException or CloudWorkspaceAccessRequiredException)
+            {
+                // A link can outlive the item or its permissions. Don't publish a late error to another editor.
+                return new(null, "Could not open this list item. Refresh the list and try again.");
+            }
         }
-        catch (OperationCanceledException) when (!CurrentOwner())
-        {
-            return null;
-        }
-        catch (Exception ex) when (queryOwner is not null && ex is
-            System.Net.Http.HttpRequestException or OperationCanceledException or TimeoutException or
-            UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException or
-            System.IO.IOException or CloudSessionRefreshUnavailableException or
-            KanbanApiUnavailableException or CloudEnvironmentAccessDeniedException or
-            CloudWorkspaceSignInRequiredException or CloudWorkspaceAccessRequiredException)
-        {
-            // A link can outlive the item or its permissions. Don't publish a late error to another editor.
-            itemResult = new(null, "Could not open this list item. Refresh the list and try again.");
-        }
+
+        var itemResult = await ReadDetailAsync();
         if (!IsInteractionCurrent(interaction) || !CurrentOwner() || itemFilters != (SearchQuery.Trim(), ShowCompleted)
             || (queryOwner is not null && queryOwner != CaptureItemQuery())) return null;
         if (queryOwner is not null && itemResult.ErrorMessage is { } error)
@@ -1135,7 +1139,30 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             LoadErrorMessage = "This item changed. Refresh the list and try again.";
             return null;
         }
-        if (row is not null && (target.UpdatedAt is null || row.UpdatedAt >= target.UpdatedAt))
+        if (row is null)
+        {
+            // A filtered or paged list may never have shown the linked item.
+            // Confirm it still exists before a stale save could undo an archive.
+            var version = _refreshItemsVersion;
+            var pageVersion = ItemPages.CollectionVersion;
+            var confirmed = await ReadDetailAsync();
+            if (!IsInteractionCurrent(interaction) || version != _refreshItemsVersion ||
+                refreshedFilters != (SearchQuery.Trim(), ShowCompleted) || refreshedQuery != CaptureItemQuery() ||
+                (refreshedQuery is not null && (ItemPages.IsLoading || ItemPages.HasError || ItemPages.IsAccessDenied ||
+                                               pageVersion != ItemPages.CollectionVersion))) return null;
+            if (confirmed.ErrorMessage is { } message)
+            {
+                LoadErrorMessage = message;
+                return null;
+            }
+            if (confirmed.Value is not { ArchivedAt: null } current || current.Id != itemId || current.ListId != listId)
+            {
+                LoadErrorMessage = "This item changed. Refresh the list and try again.";
+                return null;
+            }
+            return new(current, interaction);
+        }
+        if (target.UpdatedAt is null || row.UpdatedAt >= target.UpdatedAt)
             target = row;
         return new(target, interaction);
     }

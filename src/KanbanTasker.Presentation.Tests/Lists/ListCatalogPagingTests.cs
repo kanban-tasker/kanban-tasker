@@ -13,6 +13,39 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed partial class ListsViewModelTagTests
 {
     [Theory]
+    [InlineData("archived")]
+    [InlineData("edited")]
+    [InlineData("denied")]
+    [InlineData("switched")]
+    public async Task OffPageLinkRechecksTheOwnedDetailAfterRefresh(string change)
+    {
+        var original = new TaskListItemDto { Id = 27, ListId = 99, Title = "Original" };
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(new(original), reader, out _);
+        await model.InitializeAsync();
+        var reads = 0;
+        reader.ReadItems = () => Task.FromResult(new PageDto<TaskListItemDto>(
+            [new() { Id = 28, ListId = 99 }], "next", "v2", 2));
+        reader.ReadDetail = () =>
+        {
+            if (++reads == 1) return Task.FromResult<TaskListItemDto?>(original);
+            if (change == "switched") model.OpenNewListEditor();
+            if (change == "denied")
+                return Task.FromException<TaskListItemDto?>(new KanbanApiException(HttpStatusCode.Forbidden, "private detail"));
+            return Task.FromResult<TaskListItemDto?>(change == "archived" ? null :
+                new TaskListItemDto { Id = 27, ListId = 99, Title = "Updated" });
+        };
+
+        var selection = await model.SelectListItemForOpenAsync(99, 27);
+
+        Assert.Equal(2, reads);
+        if (change == "edited") Assert.Equal("Updated", selection?.Item.Title);
+        else Assert.Null(selection);
+        Assert.Equal(change is "denied" or "archived", model.HasLoadError);
+        Assert.DoesNotContain("private detail", model.LoadErrorMessage);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(99)]
     public async Task InitialItemLinkOpensWithPopulatedCatalog(int listId)
