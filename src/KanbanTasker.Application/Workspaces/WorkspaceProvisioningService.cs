@@ -254,11 +254,12 @@ public sealed class WorkspaceProvisioningService(
         // Different workspaces can share an account revision. PostgreSQL aborts one
         // writer on conflict. Recheck ownership and every member in a fresh snapshot.
         const int maxAttempts = 3;
+        int affectedReminders;
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                await ArchiveInTransactionAsync(workspaceId, cancellationToken);
+                affectedReminders = await ArchiveInTransactionAsync(workspaceId, cancellationToken);
                 break;
             }
             catch (Exception ex) when (attempt < maxAttempts && !cancellationToken.IsCancellationRequested &&
@@ -267,6 +268,7 @@ public sealed class WorkspaceProvisioningService(
                 await Task.Delay(TimeSpan.FromMilliseconds(25 * attempt), cancellationToken);
             }
         }
+        TaskReminderJobService.RecordCommittedArchive(affectedReminders);
         taskReminderWakeupScheduler.RequestRefresh();
     }
 
@@ -281,7 +283,7 @@ public sealed class WorkspaceProvisioningService(
         };
     }
 
-    private async Task ArchiveInTransactionAsync(int workspaceId, CancellationToken cancellationToken)
+    private async Task<int> ArchiveInTransactionAsync(int workspaceId, CancellationToken cancellationToken)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -310,9 +312,10 @@ public sealed class WorkspaceProvisioningService(
         }
 
         workspace.ArchivedAt = timeProvider.GetUtcNow();
-        await taskReminderJobService.SuspendForWorkspaceAsync(db, workspaceId, cancellationToken);
+        var affectedReminders = await taskReminderJobService.SuspendForWorkspaceAsync(db, workspaceId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return affectedReminders;
     }
 
     public async Task<WorkspaceDto> RestoreWorkspaceAsync(int workspaceId, CancellationToken cancellationToken = default)

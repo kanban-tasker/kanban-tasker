@@ -1143,8 +1143,8 @@ public sealed partial class WorkspaceKanbanServiceMoveTests
         public Task CancelForTaskAsync(KanbanDbContext db, int taskId, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
-        public Task SuspendForWorkspaceAsync(KanbanDbContext db, int workspaceId, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public Task<int> SuspendForWorkspaceAsync(KanbanDbContext db, int workspaceId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
 
         public Task ResumeForWorkspaceAsync(KanbanDbContext db, int workspaceId, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;

@@ -17,7 +17,7 @@ public interface ITaskReminderJobService
         int taskId,
         CancellationToken cancellationToken = default);
 
-    Task SuspendForWorkspaceAsync(
+    Task<int> SuspendForWorkspaceAsync(
         KanbanDbContext db,
         int workspaceId,
         CancellationToken cancellationToken = default);

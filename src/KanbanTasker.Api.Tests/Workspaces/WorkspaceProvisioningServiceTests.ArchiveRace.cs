@@ -1,4 +1,6 @@
+using System.Diagnostics.Metrics;
 using KanbanTasker.Application.Identity;
+using KanbanTasker.Application.Notifications;
 using KanbanTasker.Application.Workspaces;
 using KanbanTasker.DataAccess;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +11,55 @@ namespace KanbanTasker.Api.Tests;
 
 public sealed partial class WorkspaceProvisioningServiceTests
 {
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(3, 0)]
+    public async Task OnlyCommittedArchivesCountSuspendedReminders(int failures, int expected)
+    {
+        using var factory = new TestDbFactory();
+        var now = DateTimeOffset.UtcNow;
+        var (workspace, profile) = await SeedWorkspaceAsync(factory, now);
+        await SeedAdditionalWorkspaceAsync(factory, profile, "Other workspace");
+        var task = await SeedReminderWorkspaceAsync(factory, workspace, profile, now.AddHours(2));
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.TaskReminderJobs.Add(CreateReminderJob(profile, workspace, task, now.AddHours(1),
+                NotificationConstants.ReminderStatusScheduled));
+            await seed.SaveChangesAsync();
+        }
+        var service = ArchiveService(factory, profile, new ArchiveWriteFault(PostgresErrorCodes.SerializationFailure, failures));
+        var currentTest = new AsyncLocal<bool> { Value = true };
+        long reported = 0;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, subscriber) =>
+        {
+            if (instrument.Name == "kanban_reminder_jobs_total") subscriber.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, count, tags, _) =>
+        {
+            if (!currentTest.Value) return;
+            foreach (var tag in tags)
+                if (tag.Key == "status" && tag.Value is "workspace_archived") reported += count;
+        });
+        listener.Start();
+
+        var error = await Record.ExceptionAsync(() => service.ArchiveWorkspaceAsync(workspace));
+
+        Assert.Equal(expected, reported);
+        await using var verify = factory.CreateDbContext();
+        var job = await verify.TaskReminderJobs.SingleAsync();
+        if (expected == 1)
+        {
+            Assert.Null(error);
+            Assert.Equal(NotificationConstants.ReminderStatusSuspendedWorkspace, job.Status);
+        }
+        else
+        {
+            Assert.IsType<PostgresException>(error?.GetBaseException());
+            Assert.Equal(NotificationConstants.ReminderStatusScheduled, job.Status);
+        }
+    }
+
     [Theory]
     [InlineData(PostgresErrorCodes.SerializationFailure, 1, 2)]
     [InlineData(PostgresErrorCodes.DeadlockDetected, 2, 3)]
