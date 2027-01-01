@@ -190,8 +190,10 @@ public sealed partial class ListsViewModelTagTests
         Assert.Contains("Create a board", subject.StatusText);
     }
 
-    [Fact]
-    public async Task CopyToBoard_OverlappingClickAndChangedListDoNotCopy()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CopyToBoard_OverlappingClickAndChangedListDoNotCopy(bool reselectOriginal)
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
@@ -212,6 +214,7 @@ public sealed partial class ListsViewModelTagTests
             Assert.True(subject.IsBusy);
             await subject.ConvertItemToTaskAsync(item);
             subject.CurrentList = new TaskListDto { Id = 2, Name = "Other list" };
+            if (reselectOriginal) subject.CurrentList = subject.Lists.Single(list => list.Id == 1);
         }
         finally
         {

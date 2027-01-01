@@ -93,7 +93,9 @@ public sealed partial class ListsViewModel
         if (_catalogDisposed) return true;
         if (CatalogReader is null || CaptureCatalogOwner() is not { } owner)
         {
-            ClearCatalogPaging();
+            // An empty Local view has no previous selection to invalidate on first load.
+            if (_catalogOwner is not null || UsesCatalogPaging || CurrentList is not null)
+                ClearCatalogPaging();
             SetCatalogPaging(false);
             return false;
         }

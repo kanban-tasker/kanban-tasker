@@ -106,11 +106,13 @@ public sealed partial class ListsViewModelTagTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LinkedLocalItemWaitsForTheCurrentReadUnlessTheFilterChanged(bool changeFilter)
+    [InlineData("group")]
+    [InlineData("filter")]
+    [InlineData("reselect")]
+    public async Task LinkedLocalItemWaitsForTheCurrentReadOnlyForTheSameSelectionAndFilter(string change)
     {
         var lists = new FakeListServices(new TaskListItemDto { Id = 10, ListId = 1, Title = "Original" });
+        lists.Lists.Add(new() { Id = 2, Name = "Other" });
         using var model = CreateSubject(lists, new FakeTagCatalogService());
         await model.InitializeAsync();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -124,12 +126,17 @@ public sealed partial class ListsViewModelTagTests
         var link = model.SelectListItemForOpenAsync(1, 10);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         lists.SaveItem(new TaskListItemDto { Id = 10, ListId = 1, Title = "Updated", UpdatedAt = DateTimeOffset.UtcNow });
-        if (changeFilter) model.SearchQuery = "Other";
+        if (change == "reselect")
+        {
+            model.CurrentList = model.Lists.Single(list => list.Id == 2);
+            model.CurrentList = model.Lists.Single(list => list.Id == 1);
+        }
+        else if (change == "filter") model.SearchQuery = "Other";
         else model.GroupByDueDate = !model.GroupByDueDate;
         releaseFirst.Set();
         var selection = await link.WaitAsync(TimeSpan.FromSeconds(5));
-        if (changeFilter) Assert.Null(selection);
-        else Assert.Equal("Updated", selection?.Item.Title);
+        if (change == "group") Assert.Equal("Updated", selection?.Item.Title);
+        else Assert.Null(selection);
     }
 
     [Fact]

@@ -63,7 +63,6 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private int _visibleItemCount;
     private int _refreshItemsVersion;
     private Task _localItemRead = Task.CompletedTask;
-    private long _localListSelectionGeneration;
     private bool _suppressItemRefresh;
     private int _refreshTagCatalogVersion;
     private int? _tagCatalogWorkspaceId;
@@ -145,8 +144,8 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _currentList, value))
             {
-                // Local selection is two-way bound. Hydrating the initial row must leave a pending link intact.
-                if (!UsesCatalogPaging && !_suppressItemRefresh) _localListSelectionGeneration++;
+                // Returning to the same list is a new selection. Initial hydration keeps the pending link.
+                if (!UsesCatalogPaging && !_suppressItemRefresh) _listSelectionGeneration++;
                 OnPropertyChanged(nameof(IsListSelected));
                 OnPropertyChanged(nameof(ShowNoListSelectedState));
                 OnPropertyChanged(nameof(ShowListItemsEmptyState));
@@ -486,12 +485,10 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var filters = (SearchQuery.Trim(), ShowCompleted);
         var editorGeneration = _editorGeneration;
         var selectionGeneration = _listSelectionGeneration;
-        var localSelectionGeneration = _localListSelectionGeneration;
         await InitializeAsync();
         if (_catalogDisposed || owner != CurrentEditorOwnership() || editorGeneration != _editorGeneration)
             return null;
-        if (filters != (SearchQuery.Trim(), ShowCompleted) || localSelectionGeneration != _localListSelectionGeneration ||
-            (UsesCatalogPaging && selectionGeneration != _listSelectionGeneration)) return null;
+        if (filters != (SearchQuery.Trim(), ShowCompleted) || selectionGeneration != _listSelectionGeneration) return null;
         return await SelectListItemForOpenAsync(listId, itemId);
     }
 
@@ -913,9 +910,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
         var listId = CurrentList.Id;
         var itemId = item.Id;
-        var workspaceId = CurrentWorkspaceId;
+        var interaction = CaptureInteractionContext();
         var localScope = CaptureLocalListServices();
-        var localBoards = LocalTaskScope.CaptureBoards(_boardServices, workspaceId);
+        var localBoards = LocalTaskScope.CaptureBoards(_boardServices, interaction.WorkspaceId);
         var copied = false;
         await RunBusyAsync(async () =>
         {
@@ -923,13 +920,13 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             LoadErrorMessage = string.Empty;
             try
             {
-                var destination = await GetCopyDestinationAsync(listId, workspaceId, localBoards);
-                if (destination == null || !IsCopyContextCurrent(listId, workspaceId)) return;
+                var destination = await GetCopyDestinationAsync(interaction, localBoards);
+                if (destination == null || !IsInteractionCurrent(interaction)) return;
 
                 // Only the destination reads are cancellable. Let an initiated write finish.
                 var result = await Task.Run(() => localScope.ConvertItemToTask(
                     listId, itemId, destination.Value.BoardId, destination.Value.ColumnName));
-                if (!IsCopyContextCurrent(listId, workspaceId)) return;
+                if (!IsInteractionCurrent(interaction)) return;
                 if (!result.Success)
                 {
                     ApplyMutationFailure(result, "Unable to copy item to a board task.");
@@ -941,22 +938,23 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             }
             catch (CloudSessionRefreshUnavailableException ex)
             {
-                if (IsCopyContextCurrent(listId, workspaceId)) ApplyExpectedCloudLoadError(ex.Message);
+                if (IsInteractionCurrent(interaction)) ApplyExpectedCloudLoadError(ex.Message);
             }
         });
         return copied;
     }
 
-    private async Task<(int BoardId, string? ColumnName)?> GetCopyDestinationAsync(int listId, int? workspaceId, IBoardServices localBoards)
+    private async Task<(int BoardId, string? ColumnName)?> GetCopyDestinationAsync(
+        ListInteractionContext interaction, IBoardServices localBoards)
     {
-        if (!IsCopyContextCurrent(listId, workspaceId)) return null;
+        if (!IsInteractionCurrent(interaction)) return null;
         var cancellationToken = _catalogLifetime.Token;
         // The shared local/cloud service contract is synchronous. Never start its
         // HTTP awaits on the dispatcher and then block that same dispatcher.
         try
         {
             var board = await Task.Run(() => localBoards.GetBoards().FirstOrDefault(), cancellationToken);
-            if (!IsCopyContextCurrent(listId, workspaceId)) return null;
+            if (!IsInteractionCurrent(interaction)) return null;
             if (board == null)
             {
                 StatusText = "Create a board before copying a list item to a task.";
@@ -964,16 +962,13 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             }
 
             var column = await Task.Run(() => localBoards.GetColumns(board.Id).FirstOrDefault()?.ColumnName, cancellationToken);
-            return IsCopyContextCurrent(listId, workspaceId) ? (board.Id, column) : null;
+            return IsInteractionCurrent(interaction) ? (board.Id, column) : null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return null;
         }
     }
-
-    private bool IsCopyContextCurrent(int listId, int? workspaceId) =>
-        !_catalogDisposed && !UsesItemPaging && CurrentList?.Id == listId && CurrentWorkspaceId == workspaceId;
 
     public async Task ArchiveEditorAsync()
     {
