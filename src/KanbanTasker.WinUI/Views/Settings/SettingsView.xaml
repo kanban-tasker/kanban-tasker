@@ -349,7 +349,7 @@
                             x:Name="CopyrightText"
                             HorizontalAlignment="Right"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="© 2026 Kanban Tasker" />
+                            Text="© 2027 Kanban Tasker" />
                     </StackPanel>
                 </Grid>
             </Border>
