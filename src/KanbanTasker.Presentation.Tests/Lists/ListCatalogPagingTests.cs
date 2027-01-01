@@ -142,6 +142,57 @@ public sealed partial class ListsViewModelTagTests
     }
 
     [Theory]
+    [InlineData("edited")]
+    [InlineData("older page")]
+    [InlineData("removed")]
+    [InlineData("outside window")]
+    public async Task LinkedEditorUsesTheCurrentRowAfterAReplacementRead(string change)
+    {
+        var original = new TaskListItemDto
+        {
+            Id = 27, ListId = 99, Title = "Original", UpdatedAt = DateTimeOffset.UnixEpoch
+        };
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(new(original), reader, out _);
+        await model.InitializeAsync();
+        var first = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.ReadItems = () => Task.FromResult(new PageDto<TaskListItemDto>([original], null, "v1", 1));
+        reader.ReadDetail = () =>
+        {
+            reader.ReadItems = () => first.Task;
+            return Task.FromResult<TaskListItemDto?>(original);
+        };
+        var link = model.SelectListItemForOpenAsync(99, 27);
+        Assert.True(model.ItemPages.IsLoading);
+        var refreshed = new TaskListItemDto
+        {
+            Id = 27, ListId = 99, Title = "Changed", Notes = "Revised", Tags = "Design",
+            UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(change == "older page" ? -1 : 1)
+        };
+        reader.ReadItems = () => Task.FromResult(change switch
+        {
+            "removed" => new PageDto<TaskListItemDto>([], null, "v2", 0),
+            "outside window" => new([new() { Id = 28, ListId = 99 }], "next", "v2", 2),
+            _ => new([refreshed], null, "v2", 1)
+        });
+        await model.RefreshTagCatalogAsync();
+        first.SetResult(new([original], null, "superseded", 1));
+        var selection = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        if (change == "removed")
+        {
+            Assert.Null(selection);
+            Assert.True(model.HasLoadError);
+            return;
+        }
+        Assert.NotNull(selection);
+        Assert.True(model.TryOpenItemEditor(selection));
+        var expected = change == "edited" ? refreshed : original;
+        Assert.Equal(expected.Title, model.EditorItemTitle);
+        Assert.Equal(expected.Notes, model.EditorItemNotes);
+        Assert.Equal(expected.Tags, model.EditorItemTags);
+    }
+
+    [Theory]
     [InlineData(true, true, false)]
     [InlineData(true, false, false)]
     [InlineData(false, true, false)]

@@ -11,6 +11,50 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed partial class ListsViewModelTagTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LinkedLocalItemWaitsForTheCurrentReadUnlessTheFilterChanged(bool changeFilter)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 10, ListId = 1, Title = "Original" });
+        using var model = CreateSubject(lists, new FakeTagCatalogService());
+        await model.InitializeAsync();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseFirst = new ManualResetEventSlim();
+        lists.BeforeItems = () =>
+        {
+            lists.BeforeItems = null;
+            started.SetResult();
+            Assert.True(releaseFirst.Wait(TimeSpan.FromSeconds(10)));
+        };
+        var link = model.SelectListItemForOpenAsync(1, 10);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        lists.SaveItem(new TaskListItemDto { Id = 10, ListId = 1, Title = "Updated", UpdatedAt = DateTimeOffset.UtcNow });
+        if (changeFilter) model.SearchQuery = "Other";
+        else model.GroupByDueDate = !model.GroupByDueDate;
+        releaseFirst.Set();
+        var selection = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        if (changeFilter) Assert.Null(selection);
+        else Assert.Equal("Updated", selection?.Item.Title);
+    }
+
+    [Fact]
+    public async Task LinkedLocalEditorUsesTheUpdatedItemFromTheFinalRead()
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 10, ListId = 1, Title = "Original" });
+        using var model = CreateSubject(lists, new FakeTagCatalogService());
+        await model.InitializeAsync();
+        lists.BeforeItems = () => lists.SaveItem(new TaskListItemDto
+        {
+            Id = 10, ListId = 1, Title = "Updated", Notes = "Revised", UpdatedAt = DateTimeOffset.UtcNow
+        });
+        var selection = await model.SelectListItemForOpenAsync(1, 10);
+        Assert.NotNull(selection);
+        Assert.True(model.TryOpenItemEditor(selection));
+        Assert.Equal("Updated", model.EditorItemTitle);
+        Assert.Equal("Revised", model.EditorItemNotes);
+    }
+
+    [Theory]
     [InlineData("unchanged")]
     [InlineData("account")]
     [InlineData("editor")]

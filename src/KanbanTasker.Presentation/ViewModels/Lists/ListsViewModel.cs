@@ -62,6 +62,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private bool _editorItemIsCompleted;
     private int _visibleItemCount;
     private int _refreshItemsVersion;
+    private Task _localItemRead = Task.CompletedTask;
     private bool _suppressItemRefresh;
     private int _refreshTagCatalogVersion;
     private int? _tagCatalogWorkspaceId;
@@ -485,8 +486,8 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         await InitializeAsync();
         if (_catalogDisposed || owner != CurrentEditorOwnership() || editorGeneration != _editorGeneration)
             return null;
-        if (UsesCatalogPaging && (selectionGeneration != _listSelectionGeneration ||
-            filters != (SearchQuery.Trim(), ShowCompleted))) return null;
+        if (filters != (SearchQuery.Trim(), ShowCompleted) ||
+            (UsesCatalogPaging && selectionGeneration != _listSelectionGeneration)) return null;
         return await SelectListItemForOpenAsync(listId, itemId);
     }
 
@@ -1014,7 +1015,11 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private async Task<bool> LinkedItemPageReadyAsync(ListInteractionContext interaction, ListItemQueryOwner? query)
     {
         bool Current() => IsInteractionCurrent(interaction) && query == CaptureItemQuery();
-        if (query is null) return Current();
+        if (query is null)
+        {
+            while (Current() && !_localItemRead.IsCompleted) await _localItemRead;
+            return Current() && _localItemRead.IsCompletedSuccessfully && !HasLoadError;
+        }
         while (Current() && ItemPages.IsLoading)
         {
             var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1064,6 +1069,8 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         CurrentList = list;
         var interaction = CaptureInteractionContext();
         var queryOwner = CaptureItemQuery();
+        var itemFilters = (SearchQuery.Trim(), ShowCompleted);
+        var wasVisible = FindLinkedRow(listId, itemId, queryOwner) is not null;
         var local = queryOwner is null ? CaptureLocalListServices() : null;
         ExpectedCloudReadResult<TaskListItemDto?> itemResult;
         try
@@ -1092,7 +1099,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             // A link can outlive the item or its permissions. Don't publish a late error to another editor.
             itemResult = new(null, "Could not open this list item. Refresh the list and try again.");
         }
-        if (!IsInteractionCurrent(interaction) || !CurrentOwner()
+        if (!IsInteractionCurrent(interaction) || !CurrentOwner() || itemFilters != (SearchQuery.Trim(), ShowCompleted)
             || (queryOwner is not null && queryOwner != CaptureItemQuery())) return null;
         if (queryOwner is not null && itemResult.ErrorMessage is { } error)
         {
@@ -1115,9 +1122,28 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         // Await the refresh even when revealing completed items. The property setter starts it in the background.
         if (target.IsCompleted) SetProperty(ref _showCompleted, true, nameof(ShowCompleted));
         var refreshedQuery = CaptureItemQuery();
+        var refreshedFilters = (SearchQuery.Trim(), ShowCompleted);
         await RefreshItemsAsync();
-        if (!await LinkedItemPageReadyAsync(interaction, refreshedQuery) || CurrentList?.Id != listId) return null;
+        if (!await LinkedItemPageReadyAsync(interaction, refreshedQuery) || CurrentList?.Id != listId ||
+            refreshedFilters != (SearchQuery.Trim(), ShowCompleted)) return null;
+
+        // A refresh can observe an edit made after the detail request. Opening stale fields
+        // would overwrite that edit on save. Off-page links still need the owned detail.
+        var row = FindLinkedRow(listId, itemId, refreshedQuery);
+        if (row?.ArchivedAt is not null || (row is null && wasVisible && (refreshedQuery is null || ItemPages.IsComplete)))
+        {
+            LoadErrorMessage = "This item changed. Refresh the list and try again.";
+            return null;
+        }
+        if (row is not null && (target.UpdatedAt is null || row.UpdatedAt >= target.UpdatedAt))
+            target = row;
         return new(target, interaction);
+    }
+
+    private TaskListItemDto? FindLinkedRow(int listId, int itemId, ListItemQueryOwner? query)
+    {
+        IEnumerable<TaskListItemDto> rows = query is null ? _visibleItems : ItemPages.Items;
+        return rows.FirstOrDefault(row => row.ListId == listId && row.Id == itemId);
     }
 
     public async Task RefreshTagCatalogAsync()
@@ -1126,14 +1152,16 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         if (!_catalogDisposed) await RefreshItemsAsync();
     }
 
-    private async Task RefreshItemsAsync()
+    private Task RefreshItemsAsync()
     {
-        if (_catalogDisposed) return;
-        if (UsesItemPaging)
-        {
-            await ResetAndLoadItemsAsync();
-            return;
-        }
+        if (_catalogDisposed) return Task.CompletedTask;
+        if (UsesItemPaging) return ResetAndLoadItemsAsync();
+        _localItemRead = RefreshLocalItemsAsync();
+        return _localItemRead;
+    }
+
+    private async Task RefreshLocalItemsAsync()
+    {
         ItemPages.Clear();
         var refreshVersion = Interlocked.Increment(ref _refreshItemsVersion);
         if (CurrentList == null)
