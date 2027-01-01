@@ -21,7 +21,8 @@ internal sealed class LegacyKanbanDatabaseReader
                 return false;
             }
 
-            using var connection = OpenReadOnly(path);
+            using var connection = CreateReadOnlyConnection(path);
+            connection.Open();
             return HasRequiredSchema(connection);
         }
         catch
@@ -32,7 +33,8 @@ internal sealed class LegacyKanbanDatabaseReader
 
     public LegacyKanbanDatabase Read(string path)
     {
-        using var connection = OpenReadOnly(path);
+        using var connection = CreateReadOnlyConnection(path);
+        connection.Open();
         if (!HasRequiredSchema(connection))
         {
             throw new InvalidOperationException("The selected database is not a supported legacy Kanban Tasker database.");
@@ -45,16 +47,15 @@ internal sealed class LegacyKanbanDatabaseReader
         return database;
     }
 
-    private static SqliteConnection OpenReadOnly(string path)
+    internal static SqliteConnection CreateReadOnlyConnection(string path)
     {
         var builder = new SqliteConnectionStringBuilder
         {
             DataSource = path,
-            Mode = SqliteOpenMode.ReadOnly
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
         };
-        var connection = new SqliteConnection(builder.ToString());
-        connection.Open();
-        return connection;
+        return new SqliteConnection(builder.ToString());
     }
 
     private static bool HasRequiredSchema(SqliteConnection connection) =>
@@ -71,7 +72,8 @@ internal sealed class LegacyKanbanDatabaseReader
     private static HashSet<string> GetColumns(SqliteConnection connection, string tableName)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = $"PRAGMA table_info({tableName})";
+        command.CommandText = "SELECT name FROM pragma_table_info(@table)";
+        command.Parameters.AddWithValue("@table", tableName);
         using var reader = command.ExecuteReader();
         var actual = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (reader.Read())

@@ -109,6 +109,7 @@
     <Compile Include="../KanbanTasker.WinUI/Services/Billing/WinUiBillingService.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Services/DataMode/Workspaces/WorkspaceDataModeService.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Services/Backend/BackendAvailabilityService.cs" Link="WinUi/%(Filename)%(Extension)" />
+    <Compile Include="../KanbanTasker.WinUI/Services/OneDrive/WinUiLocalBackupSnapshotProvider.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Services/ProtocolActivationRouter.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Services/ScopedSettingsService.cs" Link="WinUi/%(Filename)%(Extension)" />
     <Compile Include="../KanbanTasker.WinUI/Configuration/IndependentSettingsScope.cs" Link="WinUi/%(Filename)%(Extension)" />

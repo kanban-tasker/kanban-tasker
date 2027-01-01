@@ -11,7 +11,7 @@ public sealed class BillingCheckoutReturnOptions
 public static class BillingCheckoutReturnEnvironmentPolicy
 {
     internal static bool IsCustomScheme(string scheme) =>
-        System.Text.RegularExpressions.Regex.IsMatch(scheme, @"\A[a-z][a-z0-9+.-]{1,62}\z") &&
+        System.Text.RegularExpressions.Regex.IsMatch(scheme, @"\A[a-z][a-z0-9+.-]{1,62}\z", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)) &&
         scheme is not ("javascript" or "data" or "file" or "http" or "https" or "vbscript" or "blob" or "about");
 
     private static readonly IReadOnlyDictionary<string, string> RequiredProtocolSchemes =

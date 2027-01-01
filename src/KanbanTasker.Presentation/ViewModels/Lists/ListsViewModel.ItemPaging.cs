@@ -104,7 +104,7 @@ public sealed partial class ListsViewModel
         VisibleItemCount = 0;
     }
 
-    private async void QueueItemSearch()
+    private async Task QueueItemSearchAsync()
     {
         if (!UsesItemPaging) { await RefreshItemsAsync(); return; }
         var delay = new CancellationTokenSource();
@@ -116,7 +116,8 @@ public sealed partial class ListsViewModel
         try
         {
             await Task.Delay(250, delay.Token);
-            if (ReferenceEquals(_itemSearchDelay, delay)) await ResetAndLoadItemsAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_itemSearchDelay, delay))
+                await ResetAndLoadItemsAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally
@@ -128,6 +129,7 @@ public sealed partial class ListsViewModel
 
     private async Task ResetAndLoadItemsAsync()
     {
+        if (_catalogDisposed) return;
         _itemSearchDelay?.Cancel();
         var query = CaptureItemQuery();
         if (query is null) { ClearItemPaging(); return; }
@@ -157,12 +159,13 @@ public sealed partial class ListsViewModel
         if (previous) await ItemPages.LoadPreviousAsync();
         else await ItemPages.LoadMoreAsync();
 
+        if (_catalogDisposed) return;
         if (CaptureItemQuery() == query)
         {
             await ItemPages.RecoverChangedWindowAsync();
         }
 
-        if (query is null || CaptureItemQuery() != query || query.Account.AccountId is not int accountId) return;
+        if (_catalogDisposed || query is null || CaptureItemQuery() != query || query.Account.AccountId is not int accountId) return;
         try
         {
             _pageSession!.CommitAccountState(accountId, query.Account.AuthenticationGeneration, () =>
@@ -174,6 +177,7 @@ public sealed partial class ListsViewModel
                 OnPropertyChanged(nameof(VisibleItemCountText));
             });
             await RefreshTagCatalogCoreAsync();
+            if (_catalogDisposed) return;
             if (CaptureItemQuery() == query)
                 _pageSession.CommitAccountState(accountId, query.Account.AuthenticationGeneration, RebuildItemGroups);
             if (CaptureItemQuery() == query && _itemWindow.Publish(ItemPages.CollectionVersion, ItemPages.Items.FirstOrDefault()?.Id))

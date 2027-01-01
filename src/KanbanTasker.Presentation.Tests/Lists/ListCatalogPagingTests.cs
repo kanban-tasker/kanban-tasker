@@ -12,6 +12,363 @@ namespace KanbanTasker.Presentation.Tests;
 
 public sealed partial class ListsViewModelTagTests
 {
+    [Theory]
+    [InlineData("archived")]
+    [InlineData("edited")]
+    [InlineData("denied")]
+    [InlineData("switched")]
+    public async Task OffPageLinkRechecksTheOwnedDetailAfterRefresh(string change)
+    {
+        var original = new TaskListItemDto { Id = 27, ListId = 99, Title = "Original" };
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(new(original), reader, out _);
+        await model.InitializeAsync();
+        var reads = 0;
+        reader.ReadItems = () => Task.FromResult(new PageDto<TaskListItemDto>(
+            [new() { Id = 28, ListId = 99 }], "next", "v2", 2));
+        reader.ReadDetail = () =>
+        {
+            if (++reads == 1) return Task.FromResult<TaskListItemDto?>(original);
+            if (change == "switched") model.OpenNewListEditor();
+            if (change == "denied")
+                return Task.FromException<TaskListItemDto?>(new KanbanApiException(HttpStatusCode.Forbidden, "private detail"));
+            return Task.FromResult<TaskListItemDto?>(change == "archived" ? null :
+                new TaskListItemDto { Id = 27, ListId = 99, Title = "Updated" });
+        };
+
+        var selection = await model.SelectListItemForOpenAsync(99, 27);
+
+        Assert.Equal(2, reads);
+        if (change == "edited") Assert.Equal("Updated", selection?.Item.Title);
+        else Assert.Null(selection);
+        Assert.Equal(change is "denied" or "archived", model.HasLoadError);
+        Assert.DoesNotContain("private detail", model.LoadErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(99)]
+    public async Task InitialItemLinkOpensWithPopulatedCatalog(int listId)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = listId, Title = "Linked item" });
+        using var model = CreateCatalogModel(lists, new(), out _);
+        var selected = await model.InitializeForItemAsync(listId, 27);
+        Assert.True(model.UsesCatalogPaging);
+        Assert.Equal(1, Assert.Single(model.CatalogPages.Items).Id);
+        Assert.NotNull(selected);
+        Assert.True(model.TryOpenItemEditor(selected));
+        Assert.Equal(listId, model.CurrentList!.Id);
+        Assert.Equal("Linked item", model.EditorItemTitle);
+        Assert.False(model.TryOpenItemEditor(selected));
+    }
+
+    [Theory]
+    [InlineData("forbidden")]
+    [InlineData("deleted")]
+    [InlineData("unavailable")]
+    [InlineData("offline")]
+    [InlineData("environment")]
+    [InlineData("timeout")]
+    [InlineData("wrong list")]
+    public async Task LinkedItemReadFailureIsRecoverable(string scenario)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        const string diagnostic = "private diagnostic";
+        Exception failure = scenario switch
+        {
+            "forbidden" => new KanbanApiException(HttpStatusCode.Forbidden, diagnostic),
+            "deleted" => new KanbanApiException(HttpStatusCode.NotFound, diagnostic),
+            "unavailable" => new KanbanApiException(HttpStatusCode.ServiceUnavailable, diagnostic),
+            "offline" => new KanbanApiUnavailableException(diagnostic),
+            "environment" => new CloudEnvironmentAccessDeniedException(new InvalidOperationException(diagnostic)),
+            "timeout" => new TaskCanceledException(diagnostic),
+            "wrong list" => new InvalidOperationException(diagnostic),
+            _ => throw new ArgumentException(nameof(scenario))
+        };
+        var reader = new CatalogReader { ReadDetail = () => Task.FromException<TaskListItemDto?>(failure) };
+        using var model = CreateCatalogModel(lists, reader, out _);
+        Assert.Null(await model.InitializeForItemAsync(99, 27));
+        Assert.True(model.HasLoadError);
+        Assert.DoesNotContain(diagnostic, model.LoadErrorMessage);
+        Assert.False(model.IsEditorOpen);
+        var error = model.LoadErrorMessage;
+        reader.ReadDetail = null;
+        await model.RefreshAsync();
+        Assert.NotNull(await model.SelectListItemForOpenAsync(99, 27));
+        Assert.False(model.HasLoadError);
+        Assert.NotEqual(error, model.StatusText);
+    }
+
+    [Theory]
+    [InlineData("account")]
+    [InlineData("editor")]
+    [InlineData("unload")]
+    public async Task LateLinkedItemFailureDoesNotChangeNewerState(string change)
+    {
+        var pending = new TaskCompletionSource<TaskListItemDto?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new CatalogReader { ReadDetail = () => pending.Task };
+        using var model = CreateCatalogModel(new(), reader, out var session);
+        var link = model.InitializeForItemAsync(99, 27);
+        Assert.False(link.IsCompleted);
+        switch (change)
+        {
+            case "account": session.Generation++; break;
+            case "editor":
+                model.OpenNewListEditor();
+                model.EditorListNotes = "Unsaved";
+                break;
+            case "unload": model.Dispose(); break;
+        }
+        var status = model.StatusText;
+        pending.SetException(new KanbanApiException(HttpStatusCode.Forbidden, "private diagnostic"));
+        Assert.Null(await link.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(model.HasLoadError);
+        Assert.Equal(status, model.StatusText);
+        if (change == "editor") Assert.Equal("Unsaved", model.EditorListNotes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinkedListTimeoutShowsErrorWithoutLegacyFallback(bool duringDiscovery)
+    {
+        var lists = new FakeListServices();
+        var timeout = new TaskCanceledException("Timed out");
+        var reader = new CatalogReader
+        {
+            CapabilityError = duringDiscovery ? timeout : null,
+            Metadata = id => id == 99 ? Task.FromException<TaskListMetadataDto>(timeout)
+                : Task.FromResult(CatalogReader.Detail(id))
+        };
+        using var model = CreateCatalogModel(lists, reader, out _);
+        Assert.Null(await model.InitializeForItemAsync(99, 27));
+        Assert.True(model.HasLoadError);
+        Assert.Equal(0, lists.CatalogReadCount);
+        Assert.Equal(duringDiscovery, model.ShowNoListSelectedState);
+        reader.CapabilityError = null;
+        await model.RefreshAsync();
+        Assert.False(model.HasLoadError);
+        Assert.NotNull(model.CurrentList);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinkedItemCannotOpenAfterAccessIsLostDuringFinalRefresh(bool completed)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99, IsCompleted = completed });
+        var refresh = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(lists, reader, out _);
+        await model.InitializeAsync();
+        model.ShowCompleted = false;
+        reader.ReadDetail = () =>
+        {
+            reader.ReadItems = () => refresh.Task;
+            return Task.FromResult(lists.GetItem(99, 27));
+        };
+        var link = model.SelectListItemForOpenAsync(99, 27);
+        refresh.SetException(new KanbanApiException(HttpStatusCode.Forbidden, "private diagnostic"));
+        Assert.Null(await link.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(model.ItemPages.IsAccessDenied);
+        Assert.False(model.IsEditorOpen);
+    }
+
+    [Theory]
+    [InlineData("edited")]
+    [InlineData("older page")]
+    [InlineData("removed")]
+    [InlineData("outside window")]
+    public async Task LinkedEditorUsesTheCurrentRowAfterAReplacementRead(string change)
+    {
+        var original = new TaskListItemDto
+        {
+            Id = 27, ListId = 99, Title = "Original", UpdatedAt = DateTimeOffset.UnixEpoch
+        };
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(new(original), reader, out _);
+        await model.InitializeAsync();
+        var first = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.ReadItems = () => Task.FromResult(new PageDto<TaskListItemDto>([original], null, "v1", 1));
+        reader.ReadDetail = () =>
+        {
+            reader.ReadItems = () => first.Task;
+            return Task.FromResult<TaskListItemDto?>(original);
+        };
+        var link = model.SelectListItemForOpenAsync(99, 27);
+        Assert.True(model.ItemPages.IsLoading);
+        var refreshed = new TaskListItemDto
+        {
+            Id = 27, ListId = 99, Title = "Changed", Notes = "Revised", Tags = "Design",
+            UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(change == "older page" ? -1 : 1)
+        };
+        reader.ReadItems = () => Task.FromResult(change switch
+        {
+            "removed" => new PageDto<TaskListItemDto>([], null, "v2", 0),
+            "outside window" => new([new() { Id = 28, ListId = 99 }], "next", "v2", 2),
+            _ => new([refreshed], null, "v2", 1)
+        });
+        await model.RefreshTagCatalogAsync();
+        first.SetResult(new([original], null, "superseded", 1));
+        var selection = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        if (change == "removed")
+        {
+            Assert.Null(selection);
+            Assert.True(model.HasLoadError);
+            return;
+        }
+        Assert.NotNull(selection);
+        Assert.True(model.TryOpenItemEditor(selection));
+        var expected = change == "edited" ? refreshed : original;
+        Assert.Equal(expected.Title, model.EditorItemTitle);
+        Assert.Equal(expected.Notes, model.EditorItemNotes);
+        Assert.Equal(expected.Tags, model.EditorItemTags);
+    }
+
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    public async Task LinkedItemWaitsForReplacementRefreshBeforeOpening(bool completed, bool allowed, bool clearPage)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99, IsCompleted = completed });
+        var first = new TaskCompletionSource<PageDto<TaskListItemDto>>();
+        var next = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(lists, reader, out _);
+        await model.InitializeAsync();
+        reader.ReadDetail = () =>
+        {
+            reader.ReadItems = () => first.Task;
+            return Task.FromResult(lists.GetItem(99, 27));
+        };
+        var link = model.SelectListItemForOpenAsync(99, 27);
+        Assert.True(model.ItemPages.IsLoading);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.ReadItems = () =>
+        {
+            started.TrySetResult();
+            return next.Task;
+        };
+        var replacement = model.RefreshTagCatalogAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        first.SetResult(new([], null, "superseded", 0));
+        Assert.False(link.IsCompleted);
+        // A search edit clears the page during debounce, even when its trimmed text is unchanged.
+        if (clearPage) model.ItemPages.Clear();
+        if (allowed)
+            next.SetResult(new([], null, "current", 0));
+        else
+            next.SetException(new KanbanApiException(HttpStatusCode.Forbidden, "denied"));
+        await replacement.WaitAsync(TimeSpan.FromSeconds(5));
+        var selection = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(!allowed, model.ItemPages.IsAccessDenied);
+        if (allowed && !clearPage)
+        {
+            Assert.NotNull(selection);
+            Assert.True(model.TryOpenItemEditor(selection));
+        }
+        else Assert.Null(selection);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinkedItemCannotOverrideANewerFilterOnFirstPage(bool search)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var reader = new CatalogReader();
+        using var model = CreateCatalogModel(lists, reader, out _);
+        await model.InitializeAsync();
+        var first = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.ReadItems = () => first.Task;
+        var link = model.SelectListItemForOpenAsync(99, 27);
+        Assert.True(model.ItemPages.IsLoading);
+        reader.ReadItems = null;
+        if (search) model.SearchQuery = "new filter";
+        else model.ShowCompleted = !model.ShowCompleted;
+        first.SetResult(new([], null, "superseded", 0));
+        Assert.Null(await link.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(model.IsEditorOpen);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InitialItemLinkDoesNotReplaceANewerCatalogChoice(bool openDraft)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(lists, source, out _);
+        var pending = new TaskCompletionSource<PageDto<TaskListSummaryDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.ReadWindow = (_, _, _) => pending.Task;
+        var selection = model.InitializeForItemAsync(99, 27);
+        Assert.False(selection.IsCompleted);
+        Assert.True(model.UsesCatalogPaging);
+        if (openDraft)
+        {
+            model.OpenNewListEditor();
+            model.EditorListNotes = "Unsaved";
+        }
+        else
+        {
+            Assert.True(await model.SelectCatalogListAsync(2));
+        }
+        pending.SetResult(new([new(1, 5, "First", "", "#0C66E4", "List", 1, DateTimeOffset.UtcNow, null, null, 1, 0)],
+            null, "v1", 1));
+        Assert.Null(await selection.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(openDraft, model.IsEditorOpen);
+        if (openDraft) Assert.Equal("Unsaved", model.EditorListNotes);
+        else Assert.Equal(2, model.CurrentList!.Id);
+    }
+
+    [Fact]
+    public async Task InitialItemLinkDefersToASelectionWhoseMetadataIsStillPending()
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var first = new TaskCompletionSource<TaskListMetadataDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var manual = new TaskCompletionSource<TaskListMetadataDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = new Queue<Task<TaskListMetadataDto>>([first.Task, manual.Task]);
+        var source = new CatalogReader
+        {
+            Metadata = id => id == 1 ? reads.Dequeue() : Task.FromResult(CatalogReader.Detail(id))
+        };
+        using var model = CreateCatalogModel(lists, source, out _);
+        var link = model.InitializeForItemAsync(99, 27);
+        Assert.False(link.IsCompleted);
+        var requested = model.SelectCatalogListAsync(1);
+        Assert.False(requested.IsCompleted);
+        first.SetResult(CatalogReader.Detail(1));
+        var opened = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        manual.SetResult(CatalogReader.Detail(1));
+        Assert.True(await requested.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Null(opened);
+        Assert.Equal(1, model.CurrentList!.Id);
+        Assert.DoesNotContain(99, source.MetadataReads);
+    }
+
+    [Fact]
+    public async Task OpeningLinkedListDoesNotReplaceDraftStartedWhileLoadingItsItems()
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 27, ListId = 99 });
+        var source = new CatalogReader();
+        using var model = CreateCatalogModel(lists, source, out _);
+        await model.InitializeAsync();
+        var pending = new TaskCompletionSource<PageDto<TaskListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.ReadItems = () => pending.Task;
+        var selection = model.SelectListItemForOpenAsync(99, 27);
+        Assert.False(selection.IsCompleted);
+        Assert.Equal(99, model.CurrentList!.Id);
+        model.OpenNewItemEditor();
+        model.EditorItemTitle = "My draft";
+        pending.SetResult(new([], null, "items", 0));
+        Assert.Null(await selection.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(model.IsEditorOpen);
+        Assert.Equal("My draft", model.EditorItemTitle);
+    }
+
     [Fact]
     public async Task CatalogAnchorsRetainVisibleWindowAndDoNotReplaceEditorDraft()
     {
@@ -205,11 +562,12 @@ public sealed partial class ListsViewModelTagTests
         public FakeListServices LegacyLists = new();
         public Task<IReadOnlyList<TaskListDto>> ReadLegacyListsAsync(int workspaceId, ClientBillingAccountContext account, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<TaskListDto>>(LegacyLists.GetLists(includeItems: false));
+        public Func<Task<TaskListItemDto?>>? ReadDetail { get; set; }
         public Task<TaskListItemDto?> ReadItemAsync(int workspaceId, int listId, int itemId, ClientBillingAccountContext account, CancellationToken cancellationToken) =>
-            Task.FromResult(LegacyLists.GetItem(listId, itemId));
+            ReadDetail?.Invoke() ?? Task.FromResult(LegacyLists.GetItem(listId, itemId));
         public bool IsCloudMode => true;
         public bool Supported { get; init; } = true;
-        public Exception? CapabilityError { get; init; }
+        public Exception? CapabilityError { get; set; }
         public List<int> MetadataReads { get; } = [];
         public List<DiscoveryPageFilters> Filters { get; } = [];
         public List<int?> Anchors { get; } = [];
@@ -260,10 +618,11 @@ public sealed partial class ListsViewModelTagTests
 
         public List<int> BeforeLists { get; } = [];
         public Func<PageRequest, int?, int?, Task<PageDto<TaskListSummaryDto>>>? ReadWindow { get; set; }
+        public Func<Task<PageDto<TaskListItemDto>>>? ReadItems { get; set; }
 
         public Task<PageDto<TaskListItemDto>> ReadAsync(int workspaceId, int listId, TaskListItemSearchOptions filters,
             PageRequest page, ClientBillingAccountContext account, CancellationToken cancellationToken,
             int? anchorItemId = null, int? beforeItemId = null) =>
-            Task.FromResult(new PageDto<TaskListItemDto>([], null, "items", 0));
+            ReadItems?.Invoke() ?? Task.FromResult(new PageDto<TaskListItemDto>([], null, "items", 0));
     }
 }

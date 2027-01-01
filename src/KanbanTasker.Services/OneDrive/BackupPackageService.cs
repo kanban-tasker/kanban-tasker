@@ -36,7 +36,8 @@ public sealed class BackupPackageService : IBackupPackageService
             await _snapshotProvider.CreateSnapshotAsync(_paths.AppDataRoot, stagingRoot, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report("Creating backup package...");
-            ZipFile.CreateFromDirectory(stagingRoot, packagePath, CompressionLevel.Fastest, includeBaseDirectory: false);
+            await ZipFile.CreateFromDirectoryAsync(stagingRoot, packagePath, CompressionLevel.Fastest,
+                includeBaseDirectory: false, cancellationToken: cancellationToken);
             return packagePath;
         }
         catch

@@ -521,13 +521,13 @@ public sealed partial class AiAssistantViewModel : Observable
         ? "No credits loaded"
         : $"{FormatCredits(GetVisibleCreditsRemaining())} credits remaining");
 
-    public string CreditsUsedText => CurrentCreditTransition?.Used ?? (_usage is null && _aiCredits is null
-        ? "Used 0"
-        : $"Used {FormatCredits(_aiCredits?.Used ?? _usage?.Used ?? 0)}");
+    public string CreditsUsedText => CurrentCreditTransition?.Used ??
+        ((_aiCredits?.Used ?? _usage?.Used) is { } used ? $"Used {FormatCredits(used)}" : "Used 0");
 
-    public string CreditsReservedText => CurrentCreditTransition?.Reserved ?? (_usage is null && _aiCredits is null
-        ? "Reserved 0"
-        : $"Reserved {FormatCredits((_aiCredits?.Reserved ?? _usage?.Reserved ?? 0) + PendingReservedCredits)}");
+    public string CreditsReservedText => CurrentCreditTransition?.Reserved ??
+        ((_aiCredits?.Reserved ?? _usage?.Reserved) is { } reserved
+            ? $"Reserved {FormatCredits(reserved + PendingReservedCredits)}"
+            : "Reserved 0");
 
     public string IncludedCreditsText
     {
@@ -1449,7 +1449,7 @@ public sealed partial class AiAssistantViewModel : Observable
             CommitRequest(owner, () =>
             {
                 action.IsApplied = result.Success;
-                action.Status = result.Success ? result.Content : result.Content;
+                action.Status = result.Content;
                 Status = result.Success ? "Kora action applied." : "Kora action needs attention.";
                 if (result.Success && IsTaskActivityAction(action.Name))
                 {

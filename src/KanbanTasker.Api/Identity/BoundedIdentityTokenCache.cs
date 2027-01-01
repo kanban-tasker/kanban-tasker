@@ -90,7 +90,7 @@ internal sealed class BoundedIdentityTokenCache : IDistributedCache, IDisposable
     private async Task<T> ExecuteAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!isReady() || !capacity.Wait(0))
+        if (!isReady() || !await capacity.WaitAsync(0, cancellationToken))
             throw new IdentityTokenCacheUnavailableException();
 
         try

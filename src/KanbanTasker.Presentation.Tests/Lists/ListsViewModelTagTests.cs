@@ -190,8 +190,10 @@ public sealed partial class ListsViewModelTagTests
         Assert.Contains("Create a board", subject.StatusText);
     }
 
-    [Fact]
-    public async Task CopyToBoard_OverlappingClickAndChangedListDoNotCopy()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CopyToBoard_OverlappingClickAndChangedListDoNotCopy(bool reselectOriginal)
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
@@ -212,6 +214,7 @@ public sealed partial class ListsViewModelTagTests
             Assert.True(subject.IsBusy);
             await subject.ConvertItemToTaskAsync(item);
             subject.CurrentList = new TaskListDto { Id = 2, Name = "Other list" };
+            if (reselectOriginal) subject.CurrentList = subject.Lists.Single(list => list.Id == 1);
         }
         finally
         {
@@ -537,7 +540,7 @@ public sealed partial class ListsViewModelTagTests
         public int ReorderCount { get; private set; }
         public IListServices CaptureLocalWorkspace(int workspaceId) => CapturedService ?? this;
         private readonly List<TaskListItemDto> _items = [.. items];
-        private readonly TaskListDto _list = new() { Id = 1, Name = "List" };
+        public List<TaskListDto> Lists { get; } = [new() { Id = 1, Name = "List" }];
         public int ToggleCount { get; private set; }
         public int ItemReadCount { get; private set; }
         public int CatalogReadCount { get; private set; }
@@ -545,6 +548,9 @@ public sealed partial class ListsViewModelTagTests
         public Exception? ItemReadException { get; set; }
         public Exception? ToggleException { get; set; }
         public Action? BeforeConvert { get; set; }
+        public Action? BeforeLists { get; set; }
+        public Action? BeforeItems { get; set; }
+        public Action? AfterItemSave { get; set; }
         public int CopyCount { get; private set; }
         public (int ListId, int ItemId, int BoardId, string? Column) LastCopy { get; private set; }
         public RowOpResult<TaskDto> CopyResult { get; set; } = new(new TaskDto { Id = 42 }) { Success = true };
@@ -552,12 +558,13 @@ public sealed partial class ListsViewModelTagTests
         public List<TaskListDto> GetLists(bool includeItems = true)
         {
             CatalogReadCount++;
+            BeforeLists?.Invoke();
             if (CatalogReadException is not null) throw CatalogReadException;
-            return [_list];
+            return [.. Lists];
         }
 
         public TaskListDto? GetList(int listId, bool includeItems = true) =>
-            listId == _list.Id ? _list : null;
+            Lists.FirstOrDefault(list => list.Id == listId);
 
         public RowOpResult<TaskListDto> SaveList(TaskListDto list)
         {
@@ -570,12 +577,13 @@ public sealed partial class ListsViewModelTagTests
         public List<TaskListItemDto> GetItems(int listId, TaskListItemSearchOptions? options = null)
         {
             ItemReadCount++;
+            BeforeItems?.Invoke();
             if (ItemReadException != null) throw ItemReadException;
-            return [.. _items];
+            return [.. _items.Where(item => item.ListId == listId)];
         }
 
         public TaskListItemDto? GetItem(int listId, int itemId) =>
-            _items.FirstOrDefault(item => item.Id == itemId);
+            _items.FirstOrDefault(item => item.ListId == listId && item.Id == itemId);
 
         public RowOpResult<TaskListItemDto> SaveItem(TaskListItemDto item)
         {
@@ -590,6 +598,7 @@ public sealed partial class ListsViewModelTagTests
                 _items.Add(item);
             }
 
+            AfterItemSave?.Invoke();
             return new RowOpResult<TaskListItemDto>(item) { Success = true };
         }
 

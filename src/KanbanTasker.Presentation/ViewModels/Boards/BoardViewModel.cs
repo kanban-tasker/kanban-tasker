@@ -2327,7 +2327,10 @@ namespace KanbanTasker.Presentation.ViewModels
         {
             if (File.Exists(attachment.StoragePath))
             {
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{attachment.StoragePath}\"") { UseShellExecute = true });
+                var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (!Path.IsPathFullyQualified(windows)) return;
+                var explorer = Path.Combine(windows, "explorer.exe");
+                Process.Start(new ProcessStartInfo(explorer, $"/select,\"{attachment.StoragePath}\"") { UseShellExecute = true });
                 return;
             }
 

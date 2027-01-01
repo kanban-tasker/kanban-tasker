@@ -56,7 +56,7 @@ public sealed partial class ListsViewModel
 
             OnPropertyChanged(nameof(ListsEmptyTitle));
             OnPropertyChanged(nameof(ListsEmptyDescription));
-            QueueCatalogSearch();
+            _ = UiTask.ObserveAsync(QueueCatalogSearchAsync());
         }
     }
 
@@ -93,7 +93,9 @@ public sealed partial class ListsViewModel
         if (_catalogDisposed) return true;
         if (CatalogReader is null || CaptureCatalogOwner() is not { } owner)
         {
-            ClearCatalogPaging();
+            // An empty Local view has no previous selection to invalidate on first load.
+            if (_catalogOwner is not null || UsesCatalogPaging || CurrentList is not null)
+                ClearCatalogPaging();
             SetCatalogPaging(false);
             return false;
         }
@@ -106,12 +108,14 @@ public sealed partial class ListsViewModel
         }
         _catalogOwner = owner;
         _catalogCapabilityConfirmed = false;
+        var initialInteraction = CaptureInteractionContext();
         bool supported;
         try
         {
             supported = await CatalogReader.SupportsCatalogAsync(owner.WorkspaceId, owner.Account, _catalogLifetime.Token);
         }
-        catch (OperationCanceledException) { return true; }
+        // A transport timeout is also an OperationCanceledException. Only ignore a superseded load.
+        catch (OperationCanceledException) when (!IsInteractionCurrent(initialInteraction)) { return true; }
         catch (Exception)
         {
             if (CaptureCatalogOwner() == owner)
@@ -128,8 +132,9 @@ public sealed partial class ListsViewModel
         await ResetListCatalogAsync();
         if (CaptureCatalogOwner() != owner || CatalogPages.HasError) return true;
         // Keep the selected list and its editor, even when search places it outside the catalog page.
-        if (CurrentList is null && CatalogPages.Items.FirstOrDefault() is { } first)
-            await SelectCatalogListAsync(first.Id);
+        if (CurrentList is null && !IsEditorOpen && _listSelectionRequest is null && IsInteractionCurrent(initialInteraction)
+            && CatalogPages.Items.FirstOrDefault() is { } first)
+            await SelectCatalogListCoreAsync(first.Id, initialSelection: true);
         else
             await RefreshItemsAsync();
         return true;
@@ -142,7 +147,7 @@ public sealed partial class ListsViewModel
         OnPropertyChanged(nameof(ShowListsEmptyState));
     }
 
-    private async void QueueCatalogSearch()
+    private async Task QueueCatalogSearchAsync()
     {
         if (!UsesCatalogPaging || !_catalogCapabilityConfirmed) return;
         var delay = new CancellationTokenSource();
@@ -151,7 +156,8 @@ public sealed partial class ListsViewModel
         try
         {
             await Task.Delay(250, delay.Token);
-            if (ReferenceEquals(_catalogSearchDelay, delay)) await ResetListCatalogAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_catalogSearchDelay, delay))
+                await ResetListCatalogAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally
@@ -208,13 +214,21 @@ public sealed partial class ListsViewModel
         if (!UsesCatalogPaging) return;
         await ResetListCatalogAsync();
         if (CurrentList is null && CatalogPages.Items.FirstOrDefault() is { } first)
-            await SelectCatalogListAsync(first.Id);
+            await SelectCatalogListCoreAsync(first.Id, initialSelection: false);
     }
 
-    public async Task<bool> SelectCatalogListAsync(int listId)
+    // Clicking even the selected row would advance the generation and discard a pending save receipt.
+    public bool CanSelectCatalogList => !IsBusy || _busyReading;
+
+    public Task<bool> SelectCatalogListAsync(int listId) =>
+        CanSelectCatalogList ? SelectCatalogListCoreAsync(listId, initialSelection: false) : Task.FromResult(false);
+
+    private async Task<bool> SelectCatalogListCoreAsync(int listId, bool initialSelection)
     {
         if (!UsesCatalogPaging || !_catalogCapabilityConfirmed || CaptureCatalogOwner() is not { } owner || CatalogReader is null) return false;
-        var generation = ++_listSelectionGeneration;
+        // Initial hydration belongs to the current visit. Only an explicit choice supersedes its link.
+        if (!initialSelection) _listSelectionGeneration++;
+        var generation = _listSelectionGeneration;
         var editorGeneration = _editorGeneration;
         var request = CancellationTokenSource.CreateLinkedTokenSource(_catalogLifetime.Token);
         Interlocked.Exchange(ref _listSelectionRequest, request)?.Cancel();
@@ -230,7 +244,8 @@ public sealed partial class ListsViewModel
             {
                 if (generation != _listSelectionGeneration || editorGeneration != _editorGeneration) throw new OperationCanceledException();
                 if (CurrentList?.Id == listId) return; // Do not replace an in-progress editor draft.
-                CloseEditor();
+                // Hydrating the first row on entry must not invalidate this visit's pending item link.
+                if (!initialSelection) CloseEditor();
                 Lists.Clear();
                 var detail = ToEditableList(metadata);
                 Lists.Add(detail);
@@ -238,10 +253,11 @@ public sealed partial class ListsViewModel
                 try { CurrentList = detail; }
                 finally { _suppressItemRefresh = false; }
             });
+            var selection = CaptureInteractionContext();
             await RefreshItemsAsync();
-            return true;
+            return IsInteractionCurrent(selection);
         }
-        catch (OperationCanceledException) { return false; }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { return false; }
         catch (Exception)
         {
             if (IsListReadOwnerCurrent(owner.Account, owner.WorkspaceId) && generation == _listSelectionGeneration

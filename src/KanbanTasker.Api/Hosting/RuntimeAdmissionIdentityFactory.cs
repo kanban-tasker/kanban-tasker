@@ -28,7 +28,7 @@ public static class RuntimeAdmissionIdentityFactory
         var tokens = IdentityTokenCacheRegistration.RequiresDistributedCache(configuration, profile) && legacyTokens is null
             ? Require<IdentityTokenCacheOptions>(configuration, IdentityTokenCacheOptions.SectionName, environment) : null;
         var deployment = configuration["Runtime:DeploymentId"] ?? rates?.Deployment ?? "single";
-        if (!Regex.IsMatch(deployment, "^[A-Za-z0-9_-]{1,64}$"))
+        if (!Regex.IsMatch(deployment, "^[A-Za-z0-9_-]{1,64}$", RegexOptions.None, TimeSpan.FromSeconds(1)))
             throw new InvalidOperationException("Runtime:DeploymentId must be a bounded nonsecret deployment name.");
         var policies = new RequestRateLimitPolicies(Options.Create(
             configuration.GetSection("RateLimits").Get<ApiRateLimitOptions>() ?? new()));
@@ -65,7 +65,7 @@ public static class RuntimeAdmissionIdentityFactory
         var searchPath = PostgresStartupOptionsAuthority.DescribeSearchPath(database.SearchPath, startupOptions);
 
         var deployment = configuration["Runtime:DeploymentId"] ?? settings.Deployment;
-        if (!Regex.IsMatch(deployment, "^[A-Za-z0-9_-]{1,64}$"))
+        if (!Regex.IsMatch(deployment, "^[A-Za-z0-9_-]{1,64}$", RegexOptions.None, TimeSpan.FromSeconds(1)))
             throw new InvalidOperationException("Runtime deployment names must be bounded.");
 
         var policies = new RequestRateLimitPolicies(Options.Create(configuration.GetSection("RateLimits").Get<ApiRateLimitOptions>() ?? new()));

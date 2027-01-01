@@ -71,7 +71,7 @@ public sealed class TaskReminderJobService(
         }
     }
 
-    public async Task SuspendForWorkspaceAsync(
+    public async Task<int> SuspendForWorkspaceAsync(
         KanbanDbContext db,
         int workspaceId,
         CancellationToken cancellationToken = default)
@@ -109,10 +109,13 @@ public sealed class TaskReminderJobService(
             job.LastErrorMessage = "The reminder is suspended while its workspace is archived.";
         }
 
-        if (jobs.Count > 0)
-        {
-            ReminderJobs.Add(jobs.Count, new KeyValuePair<string, object?>("status", "workspace_archived"));
-        }
+        return jobs.Count;
+    }
+
+    internal static void RecordCommittedArchive(int count)
+    {
+        if (count > 0)
+            ReminderJobs.Add(count, new KeyValuePair<string, object?>("status", "workspace_archived"));
     }
 
     public async Task ResumeForWorkspaceAsync(

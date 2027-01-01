@@ -127,8 +127,8 @@ public sealed partial class EfRuntimeAdmissionRepository(
 
     private static void ValidateIdentity(RuntimeAdmissionIdentity identity)
     {
-        if (!Enum.IsDefined(identity.Mode) || !Regex.IsMatch(identity.Deployment, "^[A-Za-z0-9_-]{1,64}$")
-            || !Regex.IsMatch(identity.ConfigurationHash, "^[a-f0-9]{64}$"))
+        if (!Enum.IsDefined(identity.Mode) || !Regex.IsMatch(identity.Deployment, "^[A-Za-z0-9_-]{1,64}$", RegexOptions.None, TimeSpan.FromSeconds(1))
+            || !Regex.IsMatch(identity.ConfigurationHash, "^[a-f0-9]{64}$", RegexOptions.None, TimeSpan.FromSeconds(1)))
             throw new ArgumentException("Runtime admission requires a bounded nonsecret deployment and configuration identity.");
     }
 

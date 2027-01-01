@@ -45,5 +45,5 @@ public class RedisConnectionOptions
     }
 
     protected static bool IsName(string value) =>
-        Regex.IsMatch(value, "^[a-zA-Z0-9_-]{1,64}$", RegexOptions.CultureInvariant);
+        Regex.IsMatch(value, "^[a-zA-Z0-9_-]{1,64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 }

@@ -20,12 +20,20 @@ public sealed partial class ListsViewModel
 
     private bool IsEditorOwnershipCurrent() => _editorOwnership == CurrentEditorOwnership();
 
-    private Task<ListMutationOutcome> SaveOwnedItemAsync(TaskListItemDto draft, Action applied) =>
-        MutateOwnedItemAsync(async (writer, owner) =>
+    private Task<ListMutationOutcome> SaveOwnedItemAsync(TaskListItemDto draft, Action<TaskListItemDto?> applied)
+    {
+        TaskListItemDto? saved = null;
+        return MutateOwnedItemAsync(async (writer, owner) =>
         {
-            await writer.SaveItemAsync(owner.WorkspaceId, owner.ListId, draft, owner.Account, _catalogLifetime.Token);
+            saved = await writer.SaveItemAsync(owner.WorkspaceId, owner.ListId, draft, owner.Account, _catalogLifetime.Token);
             return new() { Success = true };
-        }, local => local.SaveItem(draft), applied, "Unable to save item.");
+        }, local =>
+        {
+            var result = local.SaveItem(draft);
+            saved = result.Entity;
+            return result;
+        }, () => applied(saved), "Unable to save item.", acknowledgeLocalSave: true);
+    }
 
     private async Task<bool> CopyOwnedItemToTaskAsync(TaskListItemDto item)
     {
@@ -77,16 +85,21 @@ public sealed partial class ListsViewModel
 
     private async Task<ListMutationOutcome> MutateOwnedItemAsync(
         Func<IClientListItemMutationService, ListItemQueryOwner, Task<RowOpResult>> remote,
-        Func<IListServices, RowOpResult> local, Action applied, string failure)
+        Func<IListServices, RowOpResult> local, Action applied, string failure, bool acknowledgeLocalSave = false)
     {
         if (HasUncertainMutation) return ListMutationOutcome.Unknown;
         var owner = CaptureItemQuery();
         var generation = _listSelectionGeneration;
         var editorGeneration = _editorGeneration;
         var listId = CurrentList?.Id;
-        var workspaceId = CurrentWorkspaceId;
-        bool Current() => generation == _listSelectionGeneration && editorGeneration == _editorGeneration && CurrentList?.Id == listId
-            && CurrentWorkspaceId == workspaceId && (owner is null ? !UsesItemPaging : IsListReadOwnerCurrent(owner.Account, owner.WorkspaceId));
+        var localOwner = owner is null ? CurrentEditorOwnership() : default;
+        // A committed Local save may retire its original draft while another list is visible.
+        // All other outcomes and operations still require the initiating list.
+        bool Current(bool success = false) => !_catalogDisposed && editorGeneration == _editorGeneration
+            && (CurrentList?.Id == listId || (owner is null && acknowledgeLocalSave && success))
+            && (owner is null
+                ? !UsesItemPaging && localOwner == CurrentEditorOwnership()
+                : generation == _listSelectionGeneration && IsListReadOwnerCurrent(owner.Account, owner.WorkspaceId));
         RowOpResult result;
         try
         {
@@ -114,10 +127,10 @@ public sealed partial class ListsViewModel
             StatusText = "The change may have completed. Refresh and inspect the list before making another change. Your draft has been kept.";
             return ListMutationOutcome.Unknown;
         }
-        if (!Current()) return ListMutationOutcome.OwnershipChanged;
+        if (!Current(result.Success)) return ListMutationOutcome.OwnershipChanged;
         void Publish()
         {
-            if (!Current()) throw new OperationCanceledException();
+            if (!Current(result.Success)) throw new OperationCanceledException();
             if (result.Success) applied();
             else ApplyMutationFailure(result, failure);
         }
@@ -130,16 +143,16 @@ public sealed partial class ListsViewModel
         return result.Success ? ListMutationOutcome.Applied : ListMutationOutcome.Rejected;
     }
 
-    private async Task<bool> SaveOwnedListAsync(TaskListDto draft, Action<RowOpResult<TaskListDto>> publish)
+    private async Task<bool> SaveOwnedListAsync(TaskListDto draft, Action<RowOpResult<TaskListDto>, bool> publish)
     {
         if (HasUncertainMutation) return false;
         var editorGeneration = _editorGeneration;
         if (!UsesItemPaging)
         {
             var scope = CaptureLocalListServices();
-            var workspace = CurrentWorkspaceId;
+            var origin = CurrentEditorOwnership();
             var selection = _listSelectionGeneration;
-            bool CurrentLocal() => !UsesItemPaging && CurrentWorkspaceId == workspace && _listSelectionGeneration == selection
+            bool CurrentLocal() => !_catalogDisposed && origin == CurrentEditorOwnership()
                 && editorGeneration == _editorGeneration;
             RowOpResult<TaskListDto> local;
             try
@@ -156,7 +169,8 @@ public sealed partial class ListsViewModel
                 return false;
             }
             if (!CurrentLocal()) return false;
-            publish(local);
+            // Reconcile a committed list without moving focus away from a newer selection.
+            publish(local, _listSelectionGeneration == selection || CurrentList?.Id == local.Entity?.Id);
             return local.Success;
         }
         var owner = CaptureCatalogOwner();
@@ -189,7 +203,7 @@ public sealed partial class ListsViewModel
             _pageSession!.CommitAccountState(owner.Account.AccountId!.Value, owner.Account.AuthenticationGeneration, () =>
             {
                 if (!Current()) throw new OperationCanceledException();
-                publish(result);
+                publish(result, true);
             });
             return result.Success;
         }

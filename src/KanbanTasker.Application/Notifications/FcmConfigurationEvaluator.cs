@@ -6,7 +6,7 @@ public static class FcmConfigurationEvaluator
 {
     private static readonly Regex ProjectIdPattern = new(
         "^[a-z][a-z0-9-]{4,28}[a-z0-9]$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     public const string DisabledReason = "fcm_disabled";
     public const string MissingProjectReason = "fcm_project_missing";

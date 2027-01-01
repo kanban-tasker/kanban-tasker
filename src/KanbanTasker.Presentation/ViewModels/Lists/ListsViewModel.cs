@@ -36,6 +36,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private string _selectedListNotes = string.Empty;
     private string _selectedListColorHex = DefaultListColorHex;
     private string _newItemTitle = string.Empty;
+    private long _newItemTitleVersion;
     private string _searchQuery = string.Empty;
     private string _statusText = "Create a list to start adding checklist items.";
     private string _loadErrorMessage = string.Empty;
@@ -45,12 +46,14 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private bool _isBusy;
     private bool _isLoading;
     private bool _isEditorOpen;
+    private bool _editorInputsEnabled = true;
     private string _editorMode = "None";
     private int _editorListId;
     private string _editorListName = string.Empty;
     private string _editorListNotes = string.Empty;
     private string _editorListColorHex = DefaultListColorHex;
     private TaskListItemDto? _editorItem;
+    private ListItemSelection? _savedItemDuringRefresh;
     private string _editorItemTitle = string.Empty;
     private string _editorItemNotes = string.Empty;
     private string _editorItemTags = string.Empty;
@@ -62,6 +65,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private bool _editorItemIsCompleted;
     private int _visibleItemCount;
     private int _refreshItemsVersion;
+    private Task _localItemRead = Task.CompletedTask;
     private bool _suppressItemRefresh;
     private int _refreshTagCatalogVersion;
     private int? _tagCatalogWorkspaceId;
@@ -92,8 +96,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         AddItemCommand = new AsyncRelayCommand(AddItemAsync, CanAddItem);
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy);
         OpenListEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(OpenCurrentListEditor, () => CurrentList != null && !IsBusy);
-        OpenItemEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<TaskListItemDto>(OpenItemEditor, item => item != null && !IsBusy);
-        CloseEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(CloseEditor);
+        OpenItemEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<TaskListItemDto>(OpenItemEditor, CanEditVisibleCard);
+        OpenNewItemEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(OpenNewItemEditor, () => CurrentList != null && !IsBusy);
+        CloseEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(CloseEditor, () => !IsBusy);
         AcknowledgeMutationCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>
         {
             SetMutationUncertain(false);
@@ -114,6 +119,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     public ICommand RefreshCommand { get; }
     public ICommand OpenListEditorCommand { get; }
     public ICommand OpenItemEditorCommand { get; }
+    public ICommand OpenNewItemEditorCommand { get; }
     public ICommand CloseEditorCommand { get; }
     public ICommand AcknowledgeMutationCommand { get; }
     public ICommand SaveEditorCommand { get; }
@@ -143,6 +149,8 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _currentList, value))
             {
+                // Returning to the same list is a new selection. Initial hydration keeps the pending link.
+                if (!UsesCatalogPaging && !_suppressItemRefresh) _listSelectionGeneration++;
                 OnPropertyChanged(nameof(IsListSelected));
                 OnPropertyChanged(nameof(ShowNoListSelectedState));
                 OnPropertyChanged(nameof(ShowListItemsEmptyState));
@@ -188,6 +196,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _newItemTitle, value))
             {
+                _newItemTitleVersion++;
                 ((AsyncRelayCommand)AddItemCommand).NotifyCanExecuteChanged();
             }
         }
@@ -200,7 +209,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _searchQuery, value))
             {
-                QueueItemSearch();
+                _ = UiTask.ObserveAsync(QueueItemSearchAsync());
             }
         }
     }
@@ -256,6 +265,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _isBusy, value))
             {
+                OnPropertyChanged(nameof(CanSelectCatalogList));
                 NotifyCommandStates();
             }
         }
@@ -300,12 +310,19 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public string SelectedListColor => NormalizeColorHex(CurrentList?.ColorHex);
 
+    public bool EditorInputsEnabled
+    {
+        get => _editorInputsEnabled;
+        private set => SetProperty(ref _editorInputsEnabled, value);
+    }
+
     public bool IsEditorOpen
     {
         get => _isEditorOpen;
         set
         {
             if (value) _editorOwnership = CurrentEditorOwnership();
+            else EditorInputsEnabled = true;
             SetProperty(ref _isEditorOpen, value);
         }
     }
@@ -476,6 +493,19 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         ? $"{(ItemPages.IsAnchoredWindow ? "Window: showing" : "Showing")} {VisibleItemCount:N0} of {count:N0} matching items"
         : VisibleItemCount == 1 ? "1 visible item" : $"{VisibleItemCount} visible items";
 
+    public async Task<ListItemSelection?> InitializeForItemAsync(int listId, int itemId)
+    {
+        var owner = CurrentEditorOwnership();
+        var filters = (SearchQuery.Trim(), ShowCompleted);
+        var editorGeneration = _editorGeneration;
+        var selectionGeneration = _listSelectionGeneration;
+        await InitializeAsync();
+        if (_catalogDisposed || owner != CurrentEditorOwnership() || editorGeneration != _editorGeneration)
+            return null;
+        if (filters != (SearchQuery.Trim(), ShowCompleted) || selectionGeneration != _listSelectionGeneration) return null;
+        return await SelectListItemForOpenAsync(listId, itemId);
+    }
+
     public async Task InitializeAsync()
     {
         if (_hasLoaded)
@@ -491,11 +521,13 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public async Task RefreshAsync()
     {
+        if (_catalogDisposed) return;
         var owner = UsesItemPaging ? new ClientBillingAccountContext(
             _pageSession!.GetRememberedUser()?.Id, _pageSession.AuthenticationGeneration) : null;
         var workspace = CurrentWorkspaceId;
         var localLists = owner is null ? CaptureLocalListServices() : null;
-        bool CurrentRead() => workspace == CurrentWorkspaceId && (owner is null ? !UsesItemPaging : IsListReadOwnerCurrent(owner, workspace));
+        bool CurrentRead() => !_catalogDisposed && workspace == CurrentWorkspaceId &&
+            (owner is null ? !UsesItemPaging : IsListReadOwnerCurrent(owner, workspace));
         IsLoading = true;
         try
         {
@@ -542,7 +574,11 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 try { CurrentList = Lists.FirstOrDefault(list => list.Id == selectedId) ?? Lists.FirstOrDefault(); }
                 finally { _suppressItemRefresh = false; }
                 await RefreshItemsAsync();
-            });
+            }, isReadOnly: true);
+        }
+        catch (OperationCanceledException) when (!CurrentRead())
+        {
+            // Navigation or a workspace switch superseded this read.
         }
         finally
         {
@@ -574,23 +610,25 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 Notes = "Grouped checklist",
                 ColorHex = DefaultListColorHex,
                 IconKey = "List"
-            }, result =>
+            }, (result, select) =>
             {
                 if (result.Success)
-                {
-                    Lists.Add(result.Entity);
-                    CurrentList = result.Entity;
-                    StatusText = "New list created. Rename it when you are ready.";
-                }
+                    PublishSavedList(result.Entity, select, "New list created. Rename it when you are ready.");
                 else ApplyMutationFailure(result, "Unable to create list.");
             });
             if (saved) await RefreshCatalogAfterMutationAsync();
         });
     }
 
-    public void OpenNewListEditor()
+    private void ChangeEditor()
     {
         _editorGeneration++;
+        EditorInputsEnabled = true;
+    }
+
+    public void OpenNewListEditor()
+    {
+        ChangeEditor();
         _editorListId = 0;
         EditorListName = $"New List {ActiveListCount + 1}";
         EditorListNotes = "Grouped checklist";
@@ -607,7 +645,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             return;
         }
 
-        _editorGeneration++;
+        ChangeEditor();
         _editorListId = CurrentList.Id;
         EditorListName = CurrentList.Name;
         EditorListNotes = CurrentList.Notes;
@@ -617,14 +655,27 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         NotifyEditorCommandStates();
     }
 
+    private bool CanEditVisibleCard(TaskListItemDto? item)
+    {
+        if (_catalogDisposed || item is null || item.ListId != CurrentList?.Id || !_visibleItems.Contains(item)) return false;
+        // A filter change can supersede the read started by Save and outlive IsBusy.
+        if (IsBusy) return SavedItemForReopen(item) != null;
+        return UsesItemPaging ? ItemPages.Items.Contains(item) : _localItemRead.IsCompletedSuccessfully;
+    }
+
+    // The old card stays on screen until the refresh finishes. Only the confirmed
+    // row from this selection and editor can safely seed another edit meanwhile.
+    private TaskListItemDto? SavedItemForReopen(TaskListItemDto item) =>
+        _savedItemDuringRefresh is { } saved && ReferenceEquals(item, _editorItem)
+            && saved.Item.Id == item.Id && saved.Item.ListId == item.ListId
+            && IsInteractionCurrent(saved.Context) ? saved.Item : null;
+
     public void OpenItemEditor(TaskListItemDto? item)
     {
-        if (item == null)
-        {
-            return;
-        }
+        if (IsBusy && item != null) item = SavedItemForReopen(item);
+        if (item is null || _catalogDisposed) return;
 
-        _editorGeneration++;
+        ChangeEditor();
         _editorItem = item;
         EditorItemTitle = item.Title;
         EditorItemNotes = item.Notes;
@@ -646,7 +697,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             return;
         }
 
-        _editorGeneration++;
+        ChangeEditor();
         _editorItem = new TaskListItemDto
         {
             ListId = CurrentList.Id,
@@ -668,7 +719,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public void CloseEditor()
     {
-        _editorGeneration++;
+        ChangeEditor();
         IsEditorOpen = false;
         EditorMode = "None";
         _editorItem = null;
@@ -695,6 +746,16 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         ApplyEditorItemTags(tags.Select(tag => tag.Name));
     }
 
+    private void PublishSavedList(TaskListDto saved, bool select, string status)
+    {
+        var existing = Lists.FirstOrDefault(list => list.Id == saved.Id);
+        if (existing is null) Lists.Add(saved);
+        else Lists[Lists.IndexOf(existing)] = saved;
+        if (!select) return;
+        CurrentList = saved;
+        StatusText = status;
+    }
+
     public async Task SaveCurrentListAsync()
     {
         if (CurrentList == null)
@@ -713,15 +774,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 IconKey = string.IsNullOrWhiteSpace(CurrentList.IconKey) ? "List" : CurrentList.IconKey,
                 SortOrder = CurrentList.SortOrder
             };
-            var saved = await SaveOwnedListAsync(draft, result =>
+            var saved = await SaveOwnedListAsync(draft, (result, select) =>
             {
-                if (result.Success)
-                {
-                    var index = Lists.IndexOf(Lists.First(item => item.Id == result.Entity.Id));
-                    Lists[index] = result.Entity;
-                    CurrentList = result.Entity;
-                    StatusText = "List saved.";
-                }
+                if (result.Success) PublishSavedList(result.Entity, select, "List saved.");
                 else StatusText = result.ErrorMessage ?? "Unable to save list.";
             });
             if (saved) await RefreshCatalogAfterMutationAsync();
@@ -730,16 +785,17 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     public async Task SaveEditorAsync()
     {
-        if (!IsEditorOwnershipCurrent()) return;
-        if (IsListEditor)
+        if (IsBusy || !IsEditorOpen || !EditorInputsEnabled || !IsEditorOwnershipCurrent()) return;
+        var editor = _editorGeneration;
+        EditorInputsEnabled = false;
+        try
         {
-            await SaveEditorListAsync();
-            return;
+            if (IsListEditor) await SaveEditorListAsync();
+            else if (IsItemEditor) await SaveEditorItemAsync();
         }
-
-        if (IsItemEditor)
+        finally
         {
-            await SaveEditorItemAsync();
+            if (_editorGeneration == editor) EditorInputsEnabled = true;
         }
     }
 
@@ -778,6 +834,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         _pendingPlanLimit = null;
         await RunBusyAsync(async () =>
         {
+            var titleVersion = _newItemTitleVersion;
             var draft = new TaskListItemDto
             {
                 ListId = CurrentList.Id,
@@ -785,18 +842,27 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 RecurrenceKind = "None",
                 RecurrenceInterval = 1
             };
-            var outcome = await SaveOwnedItemAsync(draft, () =>
+            var outcome = await SaveOwnedItemAsync(draft, _ =>
             {
-                NewItemTitle = string.Empty;
-                StatusText = "Item added.";
+                if (_newItemTitleVersion == titleVersion) NewItemTitle = string.Empty;
+                if (CurrentList?.Id == draft.ListId) StatusText = "Item added.";
             });
-            if (outcome == ListMutationOutcome.Applied) await RefreshItemsAsync();
+            if (outcome == ListMutationOutcome.Applied && CurrentList?.Id == draft.ListId) await RefreshItemsAsync();
         });
+    }
+
+    private bool BlockCardChangeDuringEdit(TaskListItemDto item, bool affectsOrder = false)
+    {
+        if (!IsEditorOpen || !IsItemEditor || _editorItem is not { Id: > 0 } || _editorItem.ListId != item.ListId
+            || (!affectsOrder && _editorItem.Id != item.Id)
+            || !IsEditorOwnershipCurrent()) return false;
+        StatusText = "Save or close the editor before changing this item from its card.";
+        return true;
     }
 
     public async Task ToggleItemAsync(TaskListItemDto item, bool isCompleted)
     {
-        if (CurrentList == null || item.ListId != CurrentList.Id || item.IsCompleted == isCompleted)
+        if (CurrentList == null || item.ListId != CurrentList.Id || item.IsCompleted == isCompleted || BlockCardChangeDuringEdit(item))
         {
             return;
         }
@@ -822,13 +888,26 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var outcome = ListMutationOutcome.Rejected;
         await RunBusyAsync(async () =>
         {
-            outcome = await SaveOwnedItemAsync(item, () => StatusText = "Item saved.");
-            if (outcome == ListMutationOutcome.Applied) await RefreshItemsAsync();
+            try
+            {
+                outcome = await SaveOwnedItemAsync(item, saved =>
+                {
+                    if (CurrentList?.Id != item.ListId) return;
+                    if (item.Id > 0 && saved?.Id == item.Id && saved.ListId == item.ListId)
+                        _savedItemDuringRefresh = new(saved, CaptureInteractionContext());
+                    StatusText = "Item saved.";
+                });
+                if (outcome == ListMutationOutcome.Applied && CurrentList?.Id == item.ListId) await RefreshItemsAsync();
+            }
+            finally { _savedItemDuringRefresh = null; }
         });
         return outcome;
     }
 
-    public async Task<ListMutationOutcome> ArchiveItemAsync(TaskListItemDto item)
+    public Task<ListMutationOutcome> ArchiveItemAsync(TaskListItemDto item) =>
+        BlockCardChangeDuringEdit(item) ? Task.FromResult(ListMutationOutcome.Rejected) : ArchiveItemCoreAsync(item);
+
+    private async Task<ListMutationOutcome> ArchiveItemCoreAsync(TaskListItemDto item)
     {
         if (CurrentList == null || item.ListId != CurrentList.Id) return ListMutationOutcome.Rejected;
         var outcome = ListMutationOutcome.Rejected;
@@ -844,7 +923,14 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         return outcome;
     }
 
-    public async Task MoveItemAsync(TaskListItemDto item, int direction)
+    public Task MoveItemAsync(TaskListItemDto item, int direction)
+    {
+        // Reordering a neighbor can change the sort order stored in the open draft too.
+        if (BlockCardChangeDuringEdit(item, affectsOrder: true)) return Task.CompletedTask;
+        return RunBusyAsync(() => MoveItemCoreAsync(item, direction));
+    }
+
+    private async Task MoveItemCoreAsync(TaskListItemDto item, int direction)
     {
         if (HasUncertainMutation || CurrentList == null || item.ListId != CurrentList.Id || direction is not (-1 or 1)) return;
         if (UsesItemPaging)
@@ -879,7 +965,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     private async Task<bool> TryCopyItemToTaskAsync(TaskListItemDto item)
     {
-        if (IsBusy || HasUncertainMutation || CurrentList == null || item.Id <= 0 || item.ListId != CurrentList.Id)
+        if (_catalogDisposed || IsBusy || HasUncertainMutation || CurrentList == null || item.Id <= 0 || item.ListId != CurrentList.Id)
         {
             return false;
         }
@@ -888,9 +974,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
         var listId = CurrentList.Id;
         var itemId = item.Id;
-        var workspaceId = CurrentWorkspaceId;
+        var interaction = CaptureInteractionContext();
         var localScope = CaptureLocalListServices();
-        var localBoards = LocalTaskScope.CaptureBoards(_boardServices, workspaceId);
+        var localBoards = LocalTaskScope.CaptureBoards(_boardServices, interaction.WorkspaceId);
         var copied = false;
         await RunBusyAsync(async () =>
         {
@@ -898,12 +984,13 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             LoadErrorMessage = string.Empty;
             try
             {
-                var destination = await GetCopyDestinationAsync(listId, workspaceId, localBoards);
-                if (destination == null) return;
+                var destination = await GetCopyDestinationAsync(interaction, localBoards);
+                if (destination == null || !IsInteractionCurrent(interaction)) return;
 
+                // Only the destination reads are cancellable. Let an initiated write finish.
                 var result = await Task.Run(() => localScope.ConvertItemToTask(
                     listId, itemId, destination.Value.BoardId, destination.Value.ColumnName));
-                if (!IsCopyContextCurrent(listId, workspaceId)) return;
+                if (!IsInteractionCurrent(interaction)) return;
                 if (!result.Success)
                 {
                     ApplyMutationFailure(result, "Unable to copy item to a board task.");
@@ -915,30 +1002,37 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             }
             catch (CloudSessionRefreshUnavailableException ex)
             {
-                if (IsCopyContextCurrent(listId, workspaceId)) ApplyExpectedCloudLoadError(ex.Message);
+                if (IsInteractionCurrent(interaction)) ApplyExpectedCloudLoadError(ex.Message);
             }
         });
         return copied;
     }
 
-    private async Task<(int BoardId, string? ColumnName)?> GetCopyDestinationAsync(int listId, int? workspaceId, IBoardServices localBoards)
+    private async Task<(int BoardId, string? ColumnName)?> GetCopyDestinationAsync(
+        ListInteractionContext interaction, IBoardServices localBoards)
     {
+        if (!IsInteractionCurrent(interaction)) return null;
+        var cancellationToken = _catalogLifetime.Token;
         // The shared local/cloud service contract is synchronous. Never start its
         // HTTP awaits on the dispatcher and then block that same dispatcher.
-        var board = await Task.Run(() => localBoards.GetBoards().FirstOrDefault());
-        if (!IsCopyContextCurrent(listId, workspaceId)) return null;
-        if (board == null)
+        try
         {
-            StatusText = "Create a board before copying a list item to a task.";
+            var board = await Task.Run(() => localBoards.GetBoards().FirstOrDefault(), cancellationToken);
+            if (!IsInteractionCurrent(interaction)) return null;
+            if (board == null)
+            {
+                StatusText = "Create a board before copying a list item to a task.";
+                return null;
+            }
+
+            var column = await Task.Run(() => localBoards.GetColumns(board.Id).FirstOrDefault()?.ColumnName, cancellationToken);
+            return IsInteractionCurrent(interaction) ? (board.Id, column) : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
             return null;
         }
-
-        var column = await Task.Run(() => localBoards.GetColumns(board.Id).FirstOrDefault()?.ColumnName);
-        return IsCopyContextCurrent(listId, workspaceId) ? (board.Id, column) : null;
     }
-
-    private bool IsCopyContextCurrent(int listId, int? workspaceId) =>
-        !UsesItemPaging && CurrentList?.Id == listId && CurrentWorkspaceId == workspaceId;
 
     public async Task ArchiveEditorAsync()
     {
@@ -958,7 +1052,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         if (IsItemEditor && _editorItem?.Id > 0)
         {
             var editorItem = _editorItem;
-            if (await ArchiveItemAsync(editorItem) == ListMutationOutcome.Applied && ReferenceEquals(editorItem, _editorItem))
+            if (await ArchiveItemCoreAsync(editorItem) == ListMutationOutcome.Applied && ReferenceEquals(editorItem, _editorItem))
                 CloseEditor();
         }
     }
@@ -979,16 +1073,54 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     public async Task<TaskListItemDto?> SelectListItemAsync(int listId, int itemId) =>
         (await SelectListItemForOpenAsync(listId, itemId))?.Item;
 
+    // A tag change or refresh can replace the page read that a link was waiting for.
+    // Wait for the current read without starting another one or following a different selection.
+    private async Task<bool> LinkedItemPageReadyAsync(ListInteractionContext interaction, ListItemQueryOwner? query)
+    {
+        bool Current() => IsInteractionCurrent(interaction) && query == CaptureItemQuery();
+        if (query is null)
+        {
+            while (Current() && !_localItemRead.IsCompleted) await _localItemRead;
+            return Current() && _localItemRead.IsCompletedSuccessfully && !HasLoadError;
+        }
+        while (Current() && ItemPages.IsLoading)
+        {
+            var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnStateChanged(object? sender, EventArgs args)
+            {
+                if (!ItemPages.IsLoading) idle.TrySetResult();
+            }
+            ItemPages.StateChanged += OnStateChanged;
+            try
+            {
+                if (ItemPages.IsLoading) await idle.Task;
+            }
+            finally
+            {
+                ItemPages.StateChanged -= OnStateChanged;
+            }
+        }
+        // Clearing a page also makes it idle. Only a successful read publishes a version.
+        return Current() && ItemPages.CollectionVersion is not null && !ItemPages.IsAccessDenied && !ItemPages.HasError;
+    }
+
     public async Task<ListItemSelection?> SelectListItemForOpenAsync(int listId, int itemId)
     {
+        if (_catalogDisposed) return null;
         var initiatingOwner = CurrentEditorOwnership();
-        if (UsesCatalogPaging && !await SelectCatalogListAsync(listId)) return null;
-        if (initiatingOwner != CurrentEditorOwnership()) return null;
+        bool CurrentOwner() => !_catalogDisposed && initiatingOwner == CurrentEditorOwnership();
+        if (UsesCatalogPaging)
+        {
+            var filters = (SearchQuery.Trim(), ShowCompleted);
+            if (!await SelectCatalogListAsync(listId) || filters != (SearchQuery.Trim(), ShowCompleted)) return null;
+            if (!await LinkedItemPageReadyAsync(CaptureInteractionContext(), CaptureItemQuery())) return null;
+        }
+        if (!CurrentOwner()) return null;
         if (Lists.Count == 0)
         {
             await RefreshAsync();
         }
-        if (initiatingOwner != CurrentEditorOwnership()) return null;
+        if (!CurrentOwner()) return null;
 
         var list = Lists.FirstOrDefault(item => item.Id == listId);
         if (list == null)
@@ -1000,18 +1132,48 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         CurrentList = list;
         var interaction = CaptureInteractionContext();
         var queryOwner = CaptureItemQuery();
+        var itemFilters = (SearchQuery.Trim(), ShowCompleted);
+        var wasVisible = FindLinkedRow(listId, itemId, queryOwner) is not null;
         var local = queryOwner is null ? CaptureLocalListServices() : null;
-        var itemResult = queryOwner is not null
-            ? new ExpectedCloudReadResult<TaskListItemDto?>(
-                await (_itemPageReader as IClientListDetailReader ?? throw new InvalidOperationException("The owned item reader is unavailable."))
-                    .ReadItemAsync(queryOwner.WorkspaceId, list.Id, itemId, queryOwner.Account, _catalogLifetime.Token), null)
-            : await RunExpectedCloudReadAsync(() =>
+        async Task<ExpectedCloudReadResult<TaskListItemDto?>> ReadDetailAsync()
+        {
+            try
             {
-                if (initiatingOwner != CurrentEditorOwnership()) throw new OperationCanceledException();
-                return local!.GetItem(list.Id, itemId);
-            });
-        if (!IsInteractionCurrent(interaction) || initiatingOwner != CurrentEditorOwnership()
+                return queryOwner is not null
+                    ? new ExpectedCloudReadResult<TaskListItemDto?>(
+                        await (_itemPageReader as IClientListDetailReader ?? throw new InvalidOperationException("The owned item reader is unavailable."))
+                            .ReadItemAsync(queryOwner.WorkspaceId, list.Id, itemId, queryOwner.Account, _catalogLifetime.Token), null)
+                    : await RunExpectedCloudReadAsync(() =>
+                    {
+                        if (!CurrentOwner()) throw new OperationCanceledException();
+                        return local!.GetItem(list.Id, itemId);
+                    });
+            }
+            catch (OperationCanceledException) when (!CurrentOwner())
+            {
+                return new(null, null);
+            }
+            catch (Exception ex) when (queryOwner is not null && ex is
+                System.Net.Http.HttpRequestException or OperationCanceledException or TimeoutException or
+                UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException or
+                System.IO.IOException or CloudSessionRefreshUnavailableException or
+                KanbanApiUnavailableException or CloudEnvironmentAccessDeniedException or
+                CloudWorkspaceSignInRequiredException or CloudWorkspaceAccessRequiredException)
+            {
+                // A link can outlive the item or its permissions. Don't publish a late error to another editor.
+                return new(null, "Could not open this list item. Refresh the list and try again.");
+            }
+        }
+
+        var itemResult = await ReadDetailAsync();
+        if (!IsInteractionCurrent(interaction) || !CurrentOwner() || itemFilters != (SearchQuery.Trim(), ShowCompleted)
             || (queryOwner is not null && queryOwner != CaptureItemQuery())) return null;
+        if (queryOwner is not null && itemResult.ErrorMessage is { } error)
+        {
+            // The refreshable banner owns the error. Keep it out of the persistent list header.
+            LoadErrorMessage = error;
+            return null;
+        }
         if (ApplyExpectedCloudLoadError(itemResult.ErrorMessage))
         {
             return null;
@@ -1024,31 +1186,72 @@ public sealed partial class ListsViewModel : Observable, IDisposable
             return null;
         }
 
-        if (target.IsCompleted && !ShowCompleted)
-        {
-            ShowCompleted = true;
-        }
-        else
-        {
-            await RefreshItemsAsync();
-        }
+        // Await the refresh even when revealing completed items. The property setter starts it in the background.
+        if (target.IsCompleted) SetProperty(ref _showCompleted, true, nameof(ShowCompleted));
+        var refreshedQuery = CaptureItemQuery();
+        var refreshedFilters = (SearchQuery.Trim(), ShowCompleted);
+        await RefreshItemsAsync();
+        if (!await LinkedItemPageReadyAsync(interaction, refreshedQuery) || CurrentList?.Id != listId ||
+            refreshedFilters != (SearchQuery.Trim(), ShowCompleted)) return null;
 
-        return IsInteractionCurrent(interaction) && CurrentList?.Id == listId ? new(target, interaction) : null;
+        // A refresh can observe an edit made after the detail request. Opening stale fields
+        // would overwrite that edit on save. Off-page links still need the owned detail.
+        var row = FindLinkedRow(listId, itemId, refreshedQuery);
+        if (row?.ArchivedAt is not null || (row is null && wasVisible && (refreshedQuery is null || ItemPages.IsComplete)))
+        {
+            LoadErrorMessage = "This item changed. Refresh the list and try again.";
+            return null;
+        }
+        if (row is null)
+        {
+            // A filtered or paged list may never have shown the linked item.
+            // Confirm it still exists before a stale save could undo an archive.
+            var version = _refreshItemsVersion;
+            var pageVersion = ItemPages.CollectionVersion;
+            var confirmed = await ReadDetailAsync();
+            if (!IsInteractionCurrent(interaction) || version != _refreshItemsVersion ||
+                refreshedFilters != (SearchQuery.Trim(), ShowCompleted) || refreshedQuery != CaptureItemQuery() ||
+                (refreshedQuery is not null && (ItemPages.IsLoading || ItemPages.HasError || ItemPages.IsAccessDenied ||
+                                               pageVersion != ItemPages.CollectionVersion))) return null;
+            if (confirmed.ErrorMessage is { } message)
+            {
+                LoadErrorMessage = message;
+                return null;
+            }
+            if (confirmed.Value is not { ArchivedAt: null } current || current.Id != itemId || current.ListId != listId)
+            {
+                LoadErrorMessage = "This item changed. Refresh the list and try again.";
+                return null;
+            }
+            return new(current, interaction);
+        }
+        if (target.UpdatedAt is null || row.UpdatedAt >= target.UpdatedAt)
+            target = row;
+        return new(target, interaction);
+    }
+
+    private TaskListItemDto? FindLinkedRow(int listId, int itemId, ListItemQueryOwner? query)
+    {
+        IEnumerable<TaskListItemDto> rows = query is null ? _visibleItems : ItemPages.Items;
+        return rows.FirstOrDefault(row => row.ListId == listId && row.Id == itemId);
     }
 
     public async Task RefreshTagCatalogAsync()
     {
         await RefreshTagCatalogCoreAsync();
-        await RefreshItemsAsync();
+        if (!_catalogDisposed) await RefreshItemsAsync();
     }
 
-    private async Task RefreshItemsAsync()
+    private Task RefreshItemsAsync()
     {
-        if (UsesItemPaging)
-        {
-            await ResetAndLoadItemsAsync();
-            return;
-        }
+        if (_catalogDisposed) return Task.CompletedTask;
+        if (UsesItemPaging) return ResetAndLoadItemsAsync();
+        _localItemRead = RefreshLocalItemsAsync();
+        return _localItemRead;
+    }
+
+    private async Task RefreshLocalItemsAsync()
+    {
         ItemPages.Clear();
         var refreshVersion = Interlocked.Increment(ref _refreshItemsVersion);
         if (CurrentList == null)
@@ -1064,7 +1267,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var workspaceId = CurrentWorkspaceId;
         var localItems = CaptureLocalListServices();
         var filters = new TaskListItemSearchOptions { Query = SearchQuery, IncludeCompleted = ShowCompleted };
-        bool CurrentItems() => refreshVersion == _refreshItemsVersion && !UsesItemPaging &&
+        bool CurrentItems() => !_catalogDisposed && refreshVersion == _refreshItemsVersion && !UsesItemPaging &&
             CurrentWorkspaceId == workspaceId && CurrentList?.Id == listId;
         try
         {
@@ -1084,6 +1287,10 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
             items = result.Value ?? [];
             LoadErrorMessage = string.Empty;
+        }
+        catch (OperationCanceledException) when (!CurrentItems())
+        {
+            return;
         }
         catch (Exception ex) when (TryApplyExpectedCloudLoadError(ex))
         {
@@ -1105,11 +1312,12 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
     private async Task RefreshTagCatalogCoreAsync()
     {
+        if (_catalogDisposed) return;
         var workspaceId = CurrentWorkspaceId;
         var refreshVersion = Interlocked.Increment(ref _refreshTagCatalogVersion);
         var tagAccount = _pageSession is null ? null : new ClientBillingAccountContext(
             _pageSession.GetRememberedUser()?.Id, _pageSession.AuthenticationGeneration);
-        bool Current() => refreshVersion == _refreshTagCatalogVersion && CurrentWorkspaceId == workspaceId
+        bool Current() => !_catalogDisposed && refreshVersion == _refreshTagCatalogVersion && CurrentWorkspaceId == workspaceId
             && (tagAccount is null || _pageSession!.GetRememberedUser()?.Id == tagAccount.AccountId
                 && _pageSession.AuthenticationGeneration == tagAccount.AuthenticationGeneration);
         if (workspaceId is not > 0)
@@ -1146,13 +1354,17 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         KanbanTasker.Presentation.Services.IClientTagCatalogSession? tagSession = null;
         try
         {
+            var cancellationToken = _catalogLifetime.Token;
             if (_workspaceTagCatalogService is KanbanTasker.Presentation.Services.IClientTagCatalogSessionFactory factory)
-                tagSession = await factory.OpenTagSessionAsync(workspaceId.Value);
+            {
+                tagSession = await factory.OpenTagSessionAsync(workspaceId.Value, cancellationToken);
+                if (!Current()) return;
+            }
             var tags = tagSession is null
-                ? await _workspaceTagCatalogService.GetTagsAsync(workspaceId.Value)
+                ? await _workspaceTagCatalogService.GetTagsAsync(workspaceId.Value, cancellationToken)
                 : await KanbanTasker.Presentation.Paging.SelectedTagBatchReader.ReadAsync(
                     _visibleItems.SelectMany(item => SplitTags(item.Tags)).Concat(SplitTags(EditorItemTags)),
-                    workspaceId.Value, tagSession.ReadSelectionAsync, CancellationToken.None);
+                    workspaceId.Value, tagSession.ReadSelectionAsync, cancellationToken);
             if (!Current())
             {
                 return;
@@ -1252,16 +1464,11 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 SortOrder = existing?.SortOrder ?? ActiveListCount
             };
 
-            var saved = await SaveOwnedListAsync(draft, result =>
+            var saved = await SaveOwnedListAsync(draft, (result, select) =>
             {
                 if (result.Success)
                 {
-                    var savedList = Lists.FirstOrDefault(item => item.Id == result.Entity.Id);
-                    var index = savedList == null ? -1 : Lists.IndexOf(savedList);
-                    if (index >= 0) Lists[index] = result.Entity;
-                    else Lists.Add(result.Entity);
-                    CurrentList = result.Entity;
-                    StatusText = _editorListId == 0 ? "List created." : "List saved.";
+                    PublishSavedList(result.Entity, select, _editorListId == 0 ? "List created." : "List saved.");
                     CloseEditor();
                 }
                 else ApplyMutationFailure(result, "Unable to save list.");
@@ -1304,8 +1511,10 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         };
 
         var editorItem = _editorItem;
+        var editorGeneration = _editorGeneration;
         var outcome = await SaveItemAsync(item);
-        if (outcome == ListMutationOutcome.Applied && ReferenceEquals(editorItem, _editorItem))
+        if (outcome == ListMutationOutcome.Applied && editorGeneration == _editorGeneration
+            && ReferenceEquals(editorItem, _editorItem))
         {
             CloseEditor();
         }
@@ -1414,6 +1623,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         ((AsyncRelayCommand)AddItemCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)RefreshCommand).NotifyCanExecuteChanged();
         ((CommunityToolkit.Mvvm.Input.RelayCommand)OpenListEditorCommand).NotifyCanExecuteChanged();
+        ((IRelayCommand)OpenNewItemEditorCommand).NotifyCanExecuteChanged();
+        ((IRelayCommand)OpenItemEditorCommand).NotifyCanExecuteChanged();
+        ((IRelayCommand)CloseEditorCommand).NotifyCanExecuteChanged();
         NotifyEditorCommandStates();
     }
 
@@ -1424,7 +1636,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         ((AsyncRelayCommand)ConvertEditorItemCommand).NotifyCanExecuteChanged();
     }
 
-    private async Task RunBusyAsync(Func<Task> action)
+    private bool _busyReading;
+
+    private async Task RunBusyAsync(Func<Task> action, bool isReadOnly = false)
     {
         if (IsBusy)
         {
@@ -1433,6 +1647,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
         try
         {
+            _busyReading = isReadOnly;
             IsBusy = true;
             await action();
         }
@@ -1445,6 +1660,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         }
         finally
         {
+            _busyReading = false;
             IsBusy = false;
         }
     }

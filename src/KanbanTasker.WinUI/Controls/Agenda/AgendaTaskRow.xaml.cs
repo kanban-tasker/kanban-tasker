@@ -1,3 +1,4 @@
+using KanbanTasker.Presentation;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -48,10 +49,10 @@ public sealed partial class AgendaTaskRow : UserControl
         _loadingDelay.Tick += (_, _) => { _loadingDelay.Stop(); _showLoading = true; RenderChecklist(); };
         Loaded += (_, _) => { _settings.SettingChanged += SettingsChanged; BindItem(); };
         Unloaded += (_, _) => { _settings.SettingChanged -= SettingsChanged; Detach(); VisualStateManager.GoToState(this, "Normal", false); };
-        EffectiveViewportChanged += (_, e) =>
+        EffectiveViewportChanged += (sender, e) =>
         {
             _visible = e.EffectiveViewport.Width > 0 && e.EffectiveViewport.Height > 0;
-            Observe();
+            _ = UiTask.ObserveAsync(UpdateObservationAsync());
         };
         StepsScroll.ViewChanged += (_, _) => CaptureStep();
         PointerWheelChanged += (_, _) => _viewportInput++;
@@ -61,7 +62,7 @@ public sealed partial class AgendaTaskRow : UserControl
         ActualThemeChanged += (_, _) => RenderDue();
     }
     private void SettingsChanged(object? sender, string key)
-    { if (key == AgendaDisplayPreferences.Key(AgendaPage)) { Observe(); Render(); } }
+    { if (key == AgendaDisplayPreferences.Key(AgendaPage)) { _ = UiTask.ObserveAsync(UpdateObservationAsync()); Render(); } }
     private void BindItem()
     {
         Detach(); _expanded = _tagsExpanded = false;
@@ -70,7 +71,7 @@ public sealed partial class AgendaTaskRow : UserControl
         _boundItem = Item;
         _boundItem.PropertyChanged += ItemChanged;
         _state.PropertyChanged += StateChanged;
-        Observe(); Render();
+        _ = UiTask.ObserveAsync(UpdateObservationAsync()); Render();
     }
     private void Detach()
     {
@@ -82,7 +83,7 @@ public sealed partial class AgendaTaskRow : UserControl
         if (_state is not null) { _state.PropertyChanged -= StateChanged; if (_observing) _coordinator.Release(_state, _expanded); _coordinator.Detach(_state); }
         _state = null; _observing = false;
     }
-    private async void Observe()
+    private async Task UpdateObservationAsync()
     {
         if (_state is null) return;
         var shouldObserve = IsLoaded && _visible && Detailed && _state.Total > 0;

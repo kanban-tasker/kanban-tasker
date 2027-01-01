@@ -600,7 +600,8 @@ public sealed class UserActivityTrackerTests
     {
         var tracker = CreateTracker(new ThrowingDbContextFactory(), new ManualTimeProvider(DateTimeOffset.UtcNow));
 
-        await tracker.RecordSeenAsync(1);
+        var error = await Record.ExceptionAsync(() => tracker.RecordSeenAsync(1));
+        Assert.Null(error);
     }
 
     private static UserActivityTracker CreateTracker(IDbContextFactory<KanbanDbContext> dbFactory, TimeProvider clock) =>

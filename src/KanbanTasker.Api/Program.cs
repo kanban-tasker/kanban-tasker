@@ -851,7 +851,7 @@ try
 
     app.Services.GetRequiredService<RuntimeServingState>().MarkInitialized();
     SafeTelemetry.RecordStartup("success");
-    app.Run();
+    await app.RunAsync();
 }
 catch (Exception ex)
 {

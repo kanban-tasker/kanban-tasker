@@ -162,11 +162,11 @@ public sealed partial class EfAdminObservabilityRepository
     private static AdminOperationDto MapReminder(TaskReminderJobEntity x, ReminderDeliveryHistory? history,
         DateTimeOffset now, int grace)
     {
-        var (status, code) = (x.Status, history?.Outcome) switch
+        var (status, code) = (x.Status, history) switch
         {
-            ("delivered" or "expired", "delivered") => ("delivered", ""),
-            ("delivered", "permanent_failure" or "transient_failure" or "rejected") => ("failed", history.ErrorCode),
-            ("delivered", "skipped") => ("skipped", history.ErrorCode),
+            ("delivered" or "expired", { Outcome: "delivered" }) => ("delivered", ""),
+            ("delivered", { Outcome: "permanent_failure" or "transient_failure" or "rejected" } failure) => ("failed", failure.ErrorCode),
+            ("delivered", { Outcome: "skipped" } skipped) => ("skipped", skipped.ErrorCode),
             ("delivered", _) => ("unconfirmed", "delivery_unconfirmed"),
             _ => (x.Status, x.LastErrorCode)
         };

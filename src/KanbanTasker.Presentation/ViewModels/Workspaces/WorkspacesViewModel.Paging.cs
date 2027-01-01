@@ -57,7 +57,7 @@ public sealed partial class WorkspacesViewModel
         };
     }
 
-    private async void QueuePagedQuery()
+    private async Task QueuePagedQueryAsync()
     {
         var delay = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref _queryDelay, delay);
@@ -67,7 +67,8 @@ public sealed partial class WorkspacesViewModel
         try
         {
             await Task.Delay(TimeSpan.FromMilliseconds(250), delay.Token);
-            if (ReferenceEquals(_queryDelay, delay)) await LoadMoreWorkspacesAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_queryDelay, delay))
+                await LoadMoreWorkspacesAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally

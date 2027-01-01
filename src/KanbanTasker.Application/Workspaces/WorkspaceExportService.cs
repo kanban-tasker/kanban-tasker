@@ -69,24 +69,19 @@ public sealed class WorkspaceExportService(
             .OrderBy(board => board.Name)
             .ToListAsync(cancellationToken);
         var boardIds = boards.Select(board => board.Id).ToList();
-        var tasks = await db.Tasks.AsNoTracking()
-            .Include(task => task.Steps)
-            .Include(task => task.ActivityEntries)
-            .Include(task => task.NoteVersions)
-            .Include(task => task.BlockingDependencies)
-            .Where(task => boardIds.Contains(task.BoardId))
-            .ToListAsync(cancellationToken);
+        var tasks = await TaskGraphReads.ExportAsync(db, boardIds, cancellationToken);
         var taskIds = tasks.Select(task => task.Id).ToList();
         var lists = await db.Lists.AsNoTracking()
             .Where(list => list.WorkspaceId == workspaceId)
             .OrderBy(list => list.SortOrder)
             .ToListAsync(cancellationToken);
         var listIds = lists.Select(list => list.Id).ToList();
+        var sqlite = db.Database.IsSqlite();
         var attachments = await db.Attachments.AsNoTracking()
-            .Where(attachment =>
-                taskIds.Contains(attachment.TaskId) &&
-                attachment.DeletedAt == null &&
-                attachment.UploadStatus == "active")
+            .Where(sqlite
+                ? attachment => EF.Parameter(taskIds).Contains(attachment.TaskId)
+                : attachment => taskIds.Contains(attachment.TaskId))
+            .Where(attachment => attachment.DeletedAt == null && attachment.UploadStatus == "active")
             .OrderBy(attachment => attachment.TaskId)
             .ThenBy(attachment => attachment.FileName)
             .Select(attachment => new WorkspaceAttachmentExportDto
@@ -118,7 +113,9 @@ public sealed class WorkspaceExportService(
             },
             Boards = boards.Select(board => board.ToDto(includeTasks: false)).ToList(),
             Columns = (await db.Columns.AsNoTracking()
-                    .Where(column => boardIds.Contains(column.BoardId))
+                    .Where(sqlite
+                        ? column => EF.Parameter(boardIds).Contains(column.BoardId)
+                        : column => boardIds.Contains(column.BoardId))
                     .OrderBy(column => column.BoardId)
                     .ThenBy(column => column.Position)
                     .ToListAsync(cancellationToken))
@@ -152,7 +149,9 @@ public sealed class WorkspaceExportService(
                 .ToList(),
             Lists = lists.Select(list => list.ToDto(includeItems: false)).ToList(),
             ListItems = (await db.ListItems.AsNoTracking()
-                    .Where(item => listIds.Contains(item.ListId))
+                    .Where(sqlite
+                        ? item => EF.Parameter(listIds).Contains(item.ListId)
+                        : item => listIds.Contains(item.ListId))
                     .OrderBy(item => item.ListId)
                     .ThenBy(item => item.SortOrder)
                     .ToListAsync(cancellationToken))

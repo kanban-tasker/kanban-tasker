@@ -12,7 +12,7 @@ internal static class McpBrowserUiFileGuard
                 windows.NumberOfLinks == 1 && (windows.FileAttributes & 0x410) == 0 &&
                 ((ulong)windows.FileSizeHigh << 32 | windows.FileSizeLow) == (ulong)length;
         if (OperatingSystem.IsLinux())
-            return Statx(handle.DangerousGetHandle().ToInt32(), "", 0x1000, 0x205, out var linux) == 0 &&
+            return Statx(handle, "", 0x1000, 0x205, out var linux) == 0 &&
                 (linux.Mask & 0x205) == 0x205 && (linux.Mode & 0xF000) == 0x8000 &&
                 linux.LinkCount == 1 && linux.Size == (ulong)length;
         return false;
@@ -26,7 +26,7 @@ internal static class McpBrowserUiFileGuard
     private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out WindowsFileInfo info);
 
     [DllImport("libc", EntryPoint = "statx", SetLastError = true)]
-    private static extern int Statx(int directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, out LinuxFileInfo info);
+    private static extern int Statx(SafeFileHandle directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, out LinuxFileInfo info);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WindowsFileInfo

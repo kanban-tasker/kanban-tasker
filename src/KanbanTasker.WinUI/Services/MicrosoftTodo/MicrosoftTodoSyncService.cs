@@ -259,12 +259,12 @@ public sealed partial class MicrosoftTodoSyncService(
         }
 
         using var db = dbContextFactory.CreateDbContext();
-        return db.Boards
+        return await db.Boards
             .AsNoTracking()
             .Where(board => board.WorkspaceId == workspaceId && board.ArchivedAt == null)
             .OrderBy(board => board.Name)
             .Select(board => board.ToDto(includeTasks: false))
-            .ToList();
+            .ToListAsync();
     }
 
     public async Task<IReadOnlyList<string>> GetImportColumnsAsync(int workspaceId, int boardId, MicrosoftTodoImportContext? context = null)
@@ -282,23 +282,23 @@ public sealed partial class MicrosoftTodoSyncService(
         }
 
         using var db = dbContextFactory.CreateDbContext();
-        var boardExists = db.Boards.Any(board => board.Id == boardId && board.WorkspaceId == workspaceId && board.ArchivedAt == null);
+        var boardExists = await db.Boards.AnyAsync(board => board.Id == boardId && board.WorkspaceId == workspaceId && board.ArchivedAt == null);
         if (!boardExists)
         {
             return [];
         }
 
-        var columns = db.Columns
+        var columns = await db.Columns
             .Where(column => column.BoardId == boardId)
             .OrderBy(column => column.Position)
-            .ToList();
+            .ToListAsync();
         if (columns.Count == 0)
         {
             columns = KanbanDatabaseInitializer.CreateDefaultColumns(boardId)
                 .Select(column => column.ToEntity())
                 .ToList();
             db.Columns.AddRange(columns);
-            db.SaveChanges();
+            await db.SaveChangesAsync();
         }
 
         return columns
@@ -426,7 +426,7 @@ public sealed partial class MicrosoftTodoSyncService(
     private async Task<RowOpResult<TaskDto>> CopyToLocalKanbanAsync(int workspaceId, MicrosoftTodoTaskCacheDto todoTask, MicrosoftTodoAddOptions options)
     {
         using var db = dbContextFactory.CreateDbContext();
-        var boardExists = db.Boards.Any(board => board.Id == options.BoardId && board.WorkspaceId == workspaceId && board.ArchivedAt == null);
+        var boardExists = await db.Boards.AnyAsync(board => board.Id == options.BoardId && board.WorkspaceId == workspaceId && board.ArchivedAt == null);
         if (!boardExists)
         {
             return new RowOpResult<TaskDto>(new TaskDto()) { Success = false, ErrorMessage = "Choose a board in the selected workspace before importing." };
@@ -440,17 +440,17 @@ public sealed partial class MicrosoftTodoSyncService(
 
         var entity = task.ToEntity();
         db.Tasks.Add(entity);
-        db.SaveChanges();
+        await db.SaveChangesAsync();
 
         tagRepository.UpsertNames(SplitTags(task.Tags), workspaceId);
         await ImportChecklistItemsToLocalAsync(entity.Id, todoTask.ExternalListId, todoTask.ExternalTaskId);
 
         using var readDb = dbContextFactory.CreateDbContext();
-        var saved = readDb.Tasks
+        var saved = (await readDb.Tasks
             .AsNoTracking()
             .Include(item => item.Board)
             .Include(item => item.Steps)
-            .SingleOrDefault(item => item.Id == entity.Id)
+            .SingleOrDefaultAsync(item => item.Id == entity.Id))
             ?.ToDto() ?? task;
         saved.Id = entity.Id;
         return new RowOpResult<TaskDto>(saved) { Success = true };
@@ -483,7 +483,7 @@ public sealed partial class MicrosoftTodoSyncService(
             CompletedAt = item.IsChecked ? DateTimeOffset.Now : null,
             Position = index
         }));
-        db.SaveChanges();
+        await db.SaveChangesAsync();
     }
 
     private async Task<int> ResolveWorkspaceIdAsync(int requestedWorkspaceId, MicrosoftTodoImportContext context)

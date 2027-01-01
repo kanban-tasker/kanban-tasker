@@ -28,7 +28,7 @@ internal static class PostgresImportBatchCommand
         }
         var batchSize = Math.Min(MaximumRows, MaximumParameters / (shape.Columns.Count + 1));
         if (batchSize <= 0) throw new InvalidOperationException("Import shape exceeds the parameter budget.");
-        var result = new List<ImportedRowId>(rows.Count);
+        var result = new List<ImportedRowId>(Math.Min(rows.Count, batchSize));
         foreach (var batch in rows.Chunk(batchSize))
         {
             token.ThrowIfCancellationRequested();

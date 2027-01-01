@@ -9,6 +9,8 @@ using KanbanTasker.WinUI.Services.DataMode;
 using KanbanTasker.WinUI.Services.Notifications;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
 using Xunit;
 
 namespace KanbanTasker.Application.Tests.Persistence;
@@ -89,6 +91,55 @@ public sealed class CapturedLocalTaskScopeTests
         {
             Assert.Equal("Captured write", saved!.Title);
             Assert.All(await verification.Tags.ToListAsync(), tag => Assert.Equal(firstWorkspace, tag.WorkspaceId));
+        }
+    }
+
+    [Fact]
+    public async Task DetailedSqliteSearchEvaluatesTextOnceWithinTheCapturedWorkspaceSnapshot()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+        var reads = new SearchReads();
+        var factory = new Factory(new DbContextOptionsBuilder<KanbanDbContext>()
+            .UseSqlite(connection).AddInterceptors(reads).Options);
+        await using var db = factory.CreateDbContext();
+        await db.Database.EnsureCreatedAsync();
+        var board = new BoardEntity { Name = "Board", Workspace = new WorkspaceEntity { Name = "A", Slug = "a" } };
+        var other = new BoardEntity { Name = "Other", Workspace = new WorkspaceEntity { Name = "B", Slug = "b" } };
+        db.Tasks.AddRange(
+            new TaskEntity { Board = board, Title = "needle", PositionKey = 2 },
+            new TaskEntity { Board = board, Title = "First", PositionKey = 1, Steps = [new() { Title = "needle" }] },
+            new TaskEntity { Board = board, Title = "Unrelated", PositionKey = 3 },
+            new TaskEntity { Board = board, Title = "needle archived", IsArchived = true, PositionKey = 4 },
+            new TaskEntity { Board = other, Title = "needle elsewhere", PositionKey = 1 });
+        await db.SaveChangesAsync();
+        var repository = new EfTaskRepository(factory, new Workspace { CurrentWorkspaceId = board.WorkspaceId });
+
+        reads.Commands.Clear();
+        var matches = repository.Search(new() { Query = " needle " }, includeDetails: true);
+
+        Assert.Equal(["First", "needle"], matches.Select(task => task.Title).ToArray());
+        Assert.Equal("needle", Assert.Single(matches[0].Steps).Title);
+        Assert.Single(reads.Commands, command => command.Searched);
+        Assert.True(reads.Commands.Count > 1);
+        var transaction = reads.Commands[0].Transaction;
+        Assert.NotNull(transaction);
+        Assert.All(reads.Commands, command => Assert.Same(transaction, command.Transaction));
+
+        reads.Commands.Clear();
+        Assert.Single(repository.Search(new() { Query = "First" }, includeDetails: false));
+        Assert.Null(Assert.Single(reads.Commands).Transaction);
+    }
+
+    private sealed class SearchReads : DbCommandInterceptor
+    {
+        public List<(DbTransaction? Transaction, bool Searched)> Commands { get; } = [];
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command,
+            CommandEventData eventData, InterceptionResult<DbDataReader> result)
+        {
+            Commands.Add((command.Transaction, command.Parameters.Cast<DbParameter>().Any(p => p.Value is "needle")));
+            return result;
         }
     }
 
