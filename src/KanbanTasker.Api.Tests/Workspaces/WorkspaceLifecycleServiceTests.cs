@@ -2,7 +2,10 @@ using KanbanTasker.Application.Attachments;
 using KanbanTasker.Application.Identity;
 using KanbanTasker.Application.Security;
 using KanbanTasker.Application.Workspaces;
+using KanbanTasker.DataAccess;
 using KanbanTasker.DataAccess.Entities;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -62,6 +65,55 @@ public sealed class WorkspaceLifecycleServiceTests
     }
 
     [Fact]
+    public async Task DeletePermanentlyAsync_RemovesOnlyDependenciesTouchingWorkspaceBeyondSqliteParameterLimit()
+    {
+        using var dbFactory = new TestDbFactory();
+        var workspaceId = await SeedWorkspaceGraphAsync(dbFactory);
+        await using var db = dbFactory.CreateDbContext();
+        var target = await db.Tasks.SingleAsync();
+        var activeId = await db.Workspaces.Where(workspace => workspace.ArchivedAt == null)
+            .Select(workspace => workspace.Id).SingleAsync();
+        var board = new BoardEntity { WorkspaceId = activeId, Name = "Keep" };
+        var first = new TaskEntity { Board = board, Title = "First", PositionKey = 1 };
+        var second = new TaskEntity { Board = board, Title = "Second", PositionKey = 2 };
+        db.Tasks.AddRange(first, second);
+        for (var i = 0; i < 40; i++)
+            db.Tasks.Add(new TaskEntity { BoardId = target.BoardId, Title = $"Task {i}", PositionKey = i + 2 });
+        db.Dependencies.AddRange(
+            new TaskDependencyEntity { BlockingTask = first, BlockedTask = target },
+            new TaskDependencyEntity { BlockingTask = target, BlockedTask = second },
+            new TaskDependencyEntity { BlockingTask = first, BlockedTask = second });
+        await db.SaveChangesAsync();
+
+        // Use the same open connection for the service so the lower bind limit applies to its DELETE.
+        await db.Database.OpenConnectionAsync();
+        var connection = (SqliteConnection)db.Database.GetDbConnection();
+        var previous = SQLitePCL.raw.sqlite3_limit(connection.Handle!, SQLitePCL.raw.SQLITE_LIMIT_VARIABLE_NUMBER, 32);
+        try
+        {
+            await CreateService(new ConnectedFactory(connection)).DeletePermanentlyAsync(workspaceId);
+        }
+        finally
+        {
+            SQLitePCL.raw.sqlite3_limit(connection.Handle!, SQLitePCL.raw.SQLITE_LIMIT_VARIABLE_NUMBER, previous);
+        }
+
+        await using var verify = dbFactory.CreateDbContext();
+        Assert.Equal(41, (await verify.DeletedWorkspaces.SingleAsync()).TaskCount);
+        Assert.Equal(activeId, (await verify.Workspaces.SingleAsync()).Id);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), await verify.Tasks.Select(task => task.Id).Order().ToListAsync());
+        var retained = await verify.Dependencies.SingleAsync();
+        Assert.Equal(first.Id, retained.BlockingTaskId);
+        Assert.Equal(second.Id, retained.BlockedTaskId);
+    }
+
+    private sealed class ConnectedFactory(SqliteConnection connection) : IDbContextFactory<KanbanDbContext>
+    {
+        public KanbanDbContext CreateDbContext() =>
+            new(new DbContextOptionsBuilder<KanbanDbContext>().UseSqlite(connection).Options);
+    }
+
+    [Fact]
     public async Task DeletePermanentlyAsync_QueuedExportBlocksDeletionWithoutChangingWorkspace()
     {
         using var dbFactory = new TestDbFactory();
@@ -117,7 +169,7 @@ public sealed class WorkspaceLifecycleServiceTests
         Assert.Contains(verificationDb.DeletedWorkspaces, item => item.OriginalWorkspaceId == 104);
     }
 
-    private static WorkspaceLifecycleService CreateService(TestDbFactory dbFactory, int cleanupBatchSize = 50)
+    private static WorkspaceLifecycleService CreateService(IDbContextFactory<KanbanDbContext> dbFactory, int cleanupBatchSize = 50)
     {
         var currentUser = new FixedCurrentUserAccessor(new CurrentUser("kanban", "profile:test", "Owner", "owner@example.com", 1));
         return new WorkspaceLifecycleService(
