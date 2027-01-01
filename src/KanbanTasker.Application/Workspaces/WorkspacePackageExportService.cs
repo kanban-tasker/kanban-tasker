@@ -300,7 +300,9 @@ public sealed partial class WorkspacePackageExportService(
         var attachmentFiles = manifest.Attachments.ToDictionary(attachment => attachment.Id);
         var attachmentIds = attachmentFiles.Keys.ToList();
         var attachments = await db.Attachments.AsNoTracking()
-            .Where(attachment => attachmentIds.Contains(attachment.Id))
+            .Where(db.Database.IsSqlite()
+                ? attachment => EF.Parameter(attachmentIds).Contains(attachment.Id)
+                : attachment => attachmentIds.Contains(attachment.Id))
             .OrderBy(attachment => attachment.Id)
             .ToListAsync(cancellationToken);
         if (attachments.Count != attachmentIds.Count)

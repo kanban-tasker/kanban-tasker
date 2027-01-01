@@ -77,6 +77,46 @@ public sealed class WorkspaceExportServiceTests
         Assert.Collection(exports, export => Assert.Equal("Current Workspace", export.Workspace.Name));
     }
 
+    [Fact]
+    public async Task ExportWorkspaceAsync_KeepsAllChildrenWhenIdsExceedSqliteParameterLimit()
+    {
+        using var dbFactory = new TestDbFactory();
+        await SeedExportGraphAsync(dbFactory);
+        await using var db = dbFactory.CreateDbContext();
+        var workspace = await db.Workspaces.SingleAsync(row => row.Slug == "current-workspace");
+        var board = await db.Boards.SingleAsync();
+        for (var i = 0; i < 40; i++)
+        {
+            db.Boards.Add(new BoardEntity { WorkspaceId = workspace.Id, Name = $"Board {i}" });
+            db.Tasks.Add(new TaskEntity { BoardId = board.Id, Title = $"Task {i}", PositionKey = i + 1 });
+            db.Lists.Add(new TaskListEntity
+            {
+                WorkspaceId = workspace.Id, Name = $"List {i}", NormalizedName = $"LIST {i}", SortOrder = i + 2
+            });
+        }
+        await db.SaveChangesAsync();
+
+        // Exercise the real bind limit without materializing tens of thousands of rows in CI.
+        await db.Database.OpenConnectionAsync();
+        var handle = ((SqliteConnection)db.Database.GetDbConnection()).Handle!;
+        var previous = SQLitePCL.raw.sqlite3_limit(handle, SQLitePCL.raw.SQLITE_LIMIT_VARIABLE_NUMBER, 32);
+        try
+        {
+            var export = await WorkspaceExportService.ExportWorkspaceAsync(db, workspace, CancellationToken.None);
+            Assert.Equal(41, export.Boards.Count);
+            Assert.Equal(41, export.Tasks.Count);
+            Assert.Equal(41, export.Lists.Count);
+            Assert.Equal("Backlog", Assert.Single(export.Columns).ColumnName);
+            Assert.Equal("List item", Assert.Single(export.ListItems).Title);
+            Assert.Equal("file.txt", Assert.Single(export.Attachments).FileName);
+            Assert.Equal("Step one", Assert.Single(export.Steps).Title);
+        }
+        finally
+        {
+            SQLitePCL.raw.sqlite3_limit(handle, SQLitePCL.raw.SQLITE_LIMIT_VARIABLE_NUMBER, previous);
+        }
+    }
+
     private static async Task SeedExportGraphAsync(TestDbFactory dbFactory)
     {
         await using var db = dbFactory.CreateDbContext();

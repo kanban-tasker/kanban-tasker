@@ -18,12 +18,15 @@ public static class TaskGraphReads
         await using var remote = !db.Database.IsSqlite() && CanBeginRead(db)
             ? await db.Database.BeginTransactionAsync(ReadIsolation(db), cancellationToken)
             : null;
+        // Bind captured IDs together on SQLite without requiring OPENJSON on older SQL Server databases.
         return await ApplyReadMode(db, db.Tasks.AsNoTracking())
             .Include(task => task.Steps)
             .Include(task => task.ActivityEntries)
             .Include(task => task.NoteVersions)
             .Include(task => task.BlockingDependencies)
-            .Where(task => boardIds.Contains(task.BoardId))
+            .Where(db.Database.IsSqlite()
+                ? task => EF.Parameter(boardIds).Contains(task.BoardId)
+                : task => boardIds.Contains(task.BoardId))
             .ToListAsync(cancellationToken);
     }
 
