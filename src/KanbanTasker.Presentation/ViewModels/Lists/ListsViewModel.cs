@@ -53,6 +53,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private string _editorListNotes = string.Empty;
     private string _editorListColorHex = DefaultListColorHex;
     private TaskListItemDto? _editorItem;
+    private ListItemSelection? _savedItemDuringRefresh;
     private string _editorItemTitle = string.Empty;
     private string _editorItemNotes = string.Empty;
     private string _editorItemTags = string.Empty;
@@ -95,8 +96,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         AddItemCommand = new AsyncRelayCommand(AddItemAsync, CanAddItem);
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy);
         OpenListEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(OpenCurrentListEditor, () => CurrentList != null && !IsBusy);
-        OpenItemEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<TaskListItemDto>(OpenItemEditor, item => item != null && !IsBusy);
-        CloseEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(CloseEditor);
+        OpenItemEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<TaskListItemDto>(OpenItemEditor, CanEditVisibleCard);
+        OpenNewItemEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(OpenNewItemEditor, () => CurrentList != null && !IsBusy);
+        CloseEditorCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(CloseEditor, () => !IsBusy);
         AcknowledgeMutationCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>
         {
             SetMutationUncertain(false);
@@ -117,6 +119,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     public ICommand RefreshCommand { get; }
     public ICommand OpenListEditorCommand { get; }
     public ICommand OpenItemEditorCommand { get; }
+    public ICommand OpenNewItemEditorCommand { get; }
     public ICommand CloseEditorCommand { get; }
     public ICommand AcknowledgeMutationCommand { get; }
     public ICommand SaveEditorCommand { get; }
@@ -262,6 +265,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _isBusy, value))
             {
+                OnPropertyChanged(nameof(CanSelectCatalogList));
                 NotifyCommandStates();
             }
         }
@@ -570,7 +574,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 try { CurrentList = Lists.FirstOrDefault(list => list.Id == selectedId) ?? Lists.FirstOrDefault(); }
                 finally { _suppressItemRefresh = false; }
                 await RefreshItemsAsync();
-            });
+            }, isReadOnly: true);
         }
         catch (OperationCanceledException) when (!CurrentRead())
         {
@@ -651,12 +655,25 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         NotifyEditorCommandStates();
     }
 
+    private bool CanEditVisibleCard(TaskListItemDto? item)
+    {
+        if (_catalogDisposed || item is null || item.ListId != CurrentList?.Id || !_visibleItems.Contains(item)) return false;
+        // A filter change can supersede the read started by Save and outlive IsBusy.
+        if (IsBusy) return SavedItemForReopen(item) != null;
+        return UsesItemPaging ? ItemPages.Items.Contains(item) : _localItemRead.IsCompletedSuccessfully;
+    }
+
+    // The old card stays on screen until the refresh finishes. Only the confirmed
+    // row from this selection and editor can safely seed another edit meanwhile.
+    private TaskListItemDto? SavedItemForReopen(TaskListItemDto item) =>
+        _savedItemDuringRefresh is { } saved && ReferenceEquals(item, _editorItem)
+            && saved.Item.Id == item.Id && saved.Item.ListId == item.ListId
+            && IsInteractionCurrent(saved.Context) ? saved.Item : null;
+
     public void OpenItemEditor(TaskListItemDto? item)
     {
-        if (item == null)
-        {
-            return;
-        }
+        if (IsBusy && item != null) item = SavedItemForReopen(item);
+        if (item is null || _catalogDisposed) return;
 
         ChangeEditor();
         _editorItem = item;
@@ -825,7 +842,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
                 RecurrenceKind = "None",
                 RecurrenceInterval = 1
             };
-            var outcome = await SaveOwnedItemAsync(draft, () =>
+            var outcome = await SaveOwnedItemAsync(draft, _ =>
             {
                 if (_newItemTitleVersion == titleVersion) NewItemTitle = string.Empty;
                 if (CurrentList?.Id == draft.ListId) StatusText = "Item added.";
@@ -834,9 +851,18 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         });
     }
 
+    private bool BlockCardChangeDuringEdit(TaskListItemDto item, bool affectsOrder = false)
+    {
+        if (!IsEditorOpen || !IsItemEditor || _editorItem is not { Id: > 0 } || _editorItem.ListId != item.ListId
+            || (!affectsOrder && _editorItem.Id != item.Id)
+            || !IsEditorOwnershipCurrent()) return false;
+        StatusText = "Save or close the editor before changing this item from its card.";
+        return true;
+    }
+
     public async Task ToggleItemAsync(TaskListItemDto item, bool isCompleted)
     {
-        if (CurrentList == null || item.ListId != CurrentList.Id || item.IsCompleted == isCompleted)
+        if (CurrentList == null || item.ListId != CurrentList.Id || item.IsCompleted == isCompleted || BlockCardChangeDuringEdit(item))
         {
             return;
         }
@@ -862,16 +888,26 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var outcome = ListMutationOutcome.Rejected;
         await RunBusyAsync(async () =>
         {
-            outcome = await SaveOwnedItemAsync(item, () =>
+            try
             {
-                if (CurrentList?.Id == item.ListId) StatusText = "Item saved.";
-            });
-            if (outcome == ListMutationOutcome.Applied && CurrentList?.Id == item.ListId) await RefreshItemsAsync();
+                outcome = await SaveOwnedItemAsync(item, saved =>
+                {
+                    if (CurrentList?.Id != item.ListId) return;
+                    if (item.Id > 0 && saved?.Id == item.Id && saved.ListId == item.ListId)
+                        _savedItemDuringRefresh = new(saved, CaptureInteractionContext());
+                    StatusText = "Item saved.";
+                });
+                if (outcome == ListMutationOutcome.Applied && CurrentList?.Id == item.ListId) await RefreshItemsAsync();
+            }
+            finally { _savedItemDuringRefresh = null; }
         });
         return outcome;
     }
 
-    public async Task<ListMutationOutcome> ArchiveItemAsync(TaskListItemDto item)
+    public Task<ListMutationOutcome> ArchiveItemAsync(TaskListItemDto item) =>
+        BlockCardChangeDuringEdit(item) ? Task.FromResult(ListMutationOutcome.Rejected) : ArchiveItemCoreAsync(item);
+
+    private async Task<ListMutationOutcome> ArchiveItemCoreAsync(TaskListItemDto item)
     {
         if (CurrentList == null || item.ListId != CurrentList.Id) return ListMutationOutcome.Rejected;
         var outcome = ListMutationOutcome.Rejected;
@@ -887,7 +923,14 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         return outcome;
     }
 
-    public async Task MoveItemAsync(TaskListItemDto item, int direction)
+    public Task MoveItemAsync(TaskListItemDto item, int direction)
+    {
+        // Reordering a neighbor can change the sort order stored in the open draft too.
+        if (BlockCardChangeDuringEdit(item, affectsOrder: true)) return Task.CompletedTask;
+        return RunBusyAsync(() => MoveItemCoreAsync(item, direction));
+    }
+
+    private async Task MoveItemCoreAsync(TaskListItemDto item, int direction)
     {
         if (HasUncertainMutation || CurrentList == null || item.ListId != CurrentList.Id || direction is not (-1 or 1)) return;
         if (UsesItemPaging)
@@ -1009,7 +1052,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         if (IsItemEditor && _editorItem?.Id > 0)
         {
             var editorItem = _editorItem;
-            if (await ArchiveItemAsync(editorItem) == ListMutationOutcome.Applied && ReferenceEquals(editorItem, _editorItem))
+            if (await ArchiveItemCoreAsync(editorItem) == ListMutationOutcome.Applied && ReferenceEquals(editorItem, _editorItem))
                 CloseEditor();
         }
     }
@@ -1580,6 +1623,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         ((AsyncRelayCommand)AddItemCommand).NotifyCanExecuteChanged();
         ((AsyncRelayCommand)RefreshCommand).NotifyCanExecuteChanged();
         ((CommunityToolkit.Mvvm.Input.RelayCommand)OpenListEditorCommand).NotifyCanExecuteChanged();
+        ((IRelayCommand)OpenNewItemEditorCommand).NotifyCanExecuteChanged();
+        ((IRelayCommand)OpenItemEditorCommand).NotifyCanExecuteChanged();
+        ((IRelayCommand)CloseEditorCommand).NotifyCanExecuteChanged();
         NotifyEditorCommandStates();
     }
 
@@ -1590,7 +1636,9 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         ((AsyncRelayCommand)ConvertEditorItemCommand).NotifyCanExecuteChanged();
     }
 
-    private async Task RunBusyAsync(Func<Task> action)
+    private bool _busyReading;
+
+    private async Task RunBusyAsync(Func<Task> action, bool isReadOnly = false)
     {
         if (IsBusy)
         {
@@ -1599,6 +1647,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
 
         try
         {
+            _busyReading = isReadOnly;
             IsBusy = true;
             await action();
         }
@@ -1611,6 +1660,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         }
         finally
         {
+            _busyReading = false;
             IsBusy = false;
         }
     }

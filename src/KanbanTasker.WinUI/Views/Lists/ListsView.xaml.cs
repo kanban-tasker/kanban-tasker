@@ -151,11 +151,6 @@ public sealed partial class ListsView : Page
         Grid.SetColumnSpan(GroupDueCheckBox, isNarrow ? 2 : 1);
     }
 
-    private void NewItemButton_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.OpenNewItemEditor();
-    }
-
     private async void ManageWorkspaceTagsButton_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.IsEditorOpen)
@@ -414,7 +409,8 @@ public sealed partial class ListsView : Page
             return;
         }
 
-        ViewModel.OpenItemEditor(item);
+        if (ViewModel.OpenItemEditorCommand.CanExecute(item))
+            ViewModel.OpenItemEditorCommand.Execute(item);
     }
 
     private static bool TryGetListItem(object sender, out TaskListItemDto item)

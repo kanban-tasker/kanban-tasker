@@ -20,12 +20,20 @@ public sealed partial class ListsViewModel
 
     private bool IsEditorOwnershipCurrent() => _editorOwnership == CurrentEditorOwnership();
 
-    private Task<ListMutationOutcome> SaveOwnedItemAsync(TaskListItemDto draft, Action applied) =>
-        MutateOwnedItemAsync(async (writer, owner) =>
+    private Task<ListMutationOutcome> SaveOwnedItemAsync(TaskListItemDto draft, Action<TaskListItemDto?> applied)
+    {
+        TaskListItemDto? saved = null;
+        return MutateOwnedItemAsync(async (writer, owner) =>
         {
-            await writer.SaveItemAsync(owner.WorkspaceId, owner.ListId, draft, owner.Account, _catalogLifetime.Token);
+            saved = await writer.SaveItemAsync(owner.WorkspaceId, owner.ListId, draft, owner.Account, _catalogLifetime.Token);
             return new() { Success = true };
-        }, local => local.SaveItem(draft), applied, "Unable to save item.", acknowledgeLocalSave: true);
+        }, local =>
+        {
+            var result = local.SaveItem(draft);
+            saved = result.Entity;
+            return result;
+        }, () => applied(saved), "Unable to save item.", acknowledgeLocalSave: true);
+    }
 
     private async Task<bool> CopyOwnedItemToTaskAsync(TaskListItemDto item)
     {

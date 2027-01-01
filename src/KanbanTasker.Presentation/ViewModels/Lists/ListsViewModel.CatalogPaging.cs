@@ -214,11 +214,14 @@ public sealed partial class ListsViewModel
         if (!UsesCatalogPaging) return;
         await ResetListCatalogAsync();
         if (CurrentList is null && CatalogPages.Items.FirstOrDefault() is { } first)
-            await SelectCatalogListAsync(first.Id);
+            await SelectCatalogListCoreAsync(first.Id, initialSelection: false);
     }
 
+    // Clicking even the selected row would advance the generation and discard a pending save receipt.
+    public bool CanSelectCatalogList => !IsBusy || _busyReading;
+
     public Task<bool> SelectCatalogListAsync(int listId) =>
-        SelectCatalogListCoreAsync(listId, initialSelection: false);
+        CanSelectCatalogList ? SelectCatalogListCoreAsync(listId, initialSelection: false) : Task.FromResult(false);
 
     private async Task<bool> SelectCatalogListCoreAsync(int listId, bool initialSelection)
     {
