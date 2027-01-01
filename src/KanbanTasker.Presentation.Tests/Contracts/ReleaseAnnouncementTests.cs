@@ -11,12 +11,17 @@ public sealed class ReleaseAnnouncementTests
         typeof(ReleaseAnnouncementTests).Assembly.GetManifestResourceStream($"WinUi.{name}")
         ?? throw new InvalidDataException(name);
 
+    private static Version InstalledVersion()
+    {
+        using var manifest = Resource("PackageManifest");
+        return Version.Parse(XDocument.Load(manifest).Root!.Elements()
+            .Single(e => e.Name.LocalName == "Identity").Attribute("Version")!.Value);
+    }
+
     [Fact]
     public async Task UpgradeShowsCurrentReleaseOnceAndKeepsHistoryAvailableInSettings()
     {
-        using var manifest = Resource("PackageManifest");
-        var installed = Version.Parse(XDocument.Load(manifest).Root!.Elements()
-            .Single(e => e.Name.LocalName == "Identity").Attribute("Version")!.Value);
+        var installed = InstalledVersion();
         using var notes = Resource("ReleaseNotes");
         var catalog = ReleaseNotesCatalog.Load(notes);
         var current = Assert.IsType<ReleaseNotesDisplay>(catalog.ForDisplay(installed, includeHistory: false));
@@ -47,8 +52,12 @@ public sealed class ReleaseAnnouncementTests
             e.Name.LocalName == "HyperlinkButton" && e.Attribute("NavigateUri")?.Value == repository);
         Assert.DoesNotContain(link.AncestorsAndSelf(), e => e.Attribute("Visibility") is not null);
         using var notes = Resource("ReleaseNotes");
-        var announcement = ReleaseNotesCatalog.Load(notes).FindForInstalledVersion(new Version(1, 1, 0, 123));
-        Assert.NotNull(announcement);
+        var installed = InstalledVersion();
+        var packagingRevision = new Version(installed.Major, installed.Minor, installed.Build, 123);
+        var history = Assert.IsType<ReleaseNotesDisplay>(ReleaseNotesCatalog.Load(notes)
+            .ForDisplay(packagingRevision, includeHistory: true));
+        var announcement = Assert.Single(history.Previous.Prepend(history.Current),
+            entry => entry.Summary == "Kanban Tasker is now open source.");
         Assert.Contains(announcement.Sections, section => section.Link == new Uri(repository));
     }
 
