@@ -63,6 +63,7 @@ public sealed partial class ListsViewModel : Observable, IDisposable
     private int _visibleItemCount;
     private int _refreshItemsVersion;
     private Task _localItemRead = Task.CompletedTask;
+    private long _localListSelectionGeneration;
     private bool _suppressItemRefresh;
     private int _refreshTagCatalogVersion;
     private int? _tagCatalogWorkspaceId;
@@ -144,6 +145,8 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         {
             if (SetProperty(ref _currentList, value))
             {
+                // Local selection is two-way bound. Hydrating the initial row must leave a pending link intact.
+                if (!UsesCatalogPaging && !_suppressItemRefresh) _localListSelectionGeneration++;
                 OnPropertyChanged(nameof(IsListSelected));
                 OnPropertyChanged(nameof(ShowNoListSelectedState));
                 OnPropertyChanged(nameof(ShowListItemsEmptyState));
@@ -483,10 +486,11 @@ public sealed partial class ListsViewModel : Observable, IDisposable
         var filters = (SearchQuery.Trim(), ShowCompleted);
         var editorGeneration = _editorGeneration;
         var selectionGeneration = _listSelectionGeneration;
+        var localSelectionGeneration = _localListSelectionGeneration;
         await InitializeAsync();
         if (_catalogDisposed || owner != CurrentEditorOwnership() || editorGeneration != _editorGeneration)
             return null;
-        if (filters != (SearchQuery.Trim(), ShowCompleted) ||
+        if (filters != (SearchQuery.Trim(), ShowCompleted) || localSelectionGeneration != _localListSelectionGeneration ||
             (UsesCatalogPaging && selectionGeneration != _listSelectionGeneration)) return null;
         return await SelectListItemForOpenAsync(listId, itemId);
     }

@@ -11,6 +11,48 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed partial class ListsViewModelTagTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InitialLocalLinkYieldsOnlyToAnExplicitListChoice(bool chooseAnotherList)
+    {
+        var lists = new FakeListServices(new TaskListItemDto { Id = 20, ListId = 2, Title = "Linked item" });
+        lists.Lists.Add(new() { Id = 2, Name = "Linked list" });
+        lists.Lists.Add(new() { Id = 3, Name = "Manual choice" });
+        using var model = CreateSubject(lists, new FakeTagCatalogService());
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        lists.BeforeItems = () =>
+        {
+            lists.BeforeItems = null;
+            started.SetResult();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+        };
+
+        var link = model.InitializeForItemAsync(2, 20);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, model.CurrentList?.Id);
+            if (chooseAnotherList) model.CurrentList = model.Lists.Single(list => list.Id == 3);
+        }
+        finally { release.Set(); }
+
+        var selected = await link.WaitAsync(TimeSpan.FromSeconds(5));
+        if (chooseAnotherList)
+        {
+            Assert.Null(selected);
+            Assert.Equal(3, model.CurrentList?.Id);
+            Assert.False(model.IsEditorOpen);
+            return;
+        }
+
+        Assert.NotNull(selected);
+        Assert.True(model.TryOpenItemEditor(selected));
+        Assert.Equal(2, model.CurrentList?.Id);
+        Assert.Equal("Linked item", model.EditorItemTitle);
+    }
+
+    [Theory]
     [InlineData("archived")]
     [InlineData("edited")]
     [InlineData("filter")]

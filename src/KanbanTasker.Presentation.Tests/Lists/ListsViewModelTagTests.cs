@@ -537,7 +537,7 @@ public sealed partial class ListsViewModelTagTests
         public int ReorderCount { get; private set; }
         public IListServices CaptureLocalWorkspace(int workspaceId) => CapturedService ?? this;
         private readonly List<TaskListItemDto> _items = [.. items];
-        private readonly TaskListDto _list = new() { Id = 1, Name = "List" };
+        public List<TaskListDto> Lists { get; } = [new() { Id = 1, Name = "List" }];
         public int ToggleCount { get; private set; }
         public int ItemReadCount { get; private set; }
         public int CatalogReadCount { get; private set; }
@@ -556,11 +556,11 @@ public sealed partial class ListsViewModelTagTests
             CatalogReadCount++;
             BeforeLists?.Invoke();
             if (CatalogReadException is not null) throw CatalogReadException;
-            return [_list];
+            return [.. Lists];
         }
 
         public TaskListDto? GetList(int listId, bool includeItems = true) =>
-            listId == _list.Id ? _list : null;
+            Lists.FirstOrDefault(list => list.Id == listId);
 
         public RowOpResult<TaskListDto> SaveList(TaskListDto list)
         {
@@ -575,11 +575,11 @@ public sealed partial class ListsViewModelTagTests
             ItemReadCount++;
             BeforeItems?.Invoke();
             if (ItemReadException != null) throw ItemReadException;
-            return [.. _items];
+            return [.. _items.Where(item => item.ListId == listId)];
         }
 
         public TaskListItemDto? GetItem(int listId, int itemId) =>
-            _items.FirstOrDefault(item => item.Id == itemId);
+            _items.FirstOrDefault(item => item.ListId == listId && item.Id == itemId);
 
         public RowOpResult<TaskListItemDto> SaveItem(TaskListItemDto item)
         {
