@@ -1,6 +1,7 @@
 using KanbanTasker.DataAccess.Entities;
 using KanbanTasker.Shared.Dto;
 using KanbanTasker.Shared.Services;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 
@@ -37,11 +38,11 @@ public sealed class LegacyKanbanMigrationService(
         Directory.CreateDirectory(_backupRoot);
         var timestamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss");
         var legacyBackupPath = Path.Combine(_backupRoot, $"legacy-{timestamp}.db");
-        result.LegacyBackupPath = legacyBackupPath;
 
         try
         {
-            File.Copy(sourcePath, legacyBackupPath, overwrite: false);
+            BackupDatabase(sourcePath, legacyBackupPath);
+            result.LegacyBackupPath = legacyBackupPath;
         }
         catch (Exception ex)
         {
@@ -168,6 +169,103 @@ public sealed class LegacyKanbanMigrationService(
         return workspace.Id;
     }
 
+    private static bool HasCompanion(string path)
+    {
+        try
+        {
+            File.GetAttributes(path);
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryBackupStandaloneFile(string sourcePath, string backupPath)
+    {
+        // A closed WAL database may be on read-only media. Even SQLite's read-only mode
+        // can create -shm and -wal companions. On Windows exclude writers before checking.
+        if (!OperatingSystem.IsWindows()) return false;
+        FileStream input;
+        try
+        {
+            input = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        catch (IOException error) when (error.HResult == unchecked((int)0x80070020)) // Sharing violation
+        {
+            return false;
+        }
+
+        using (input)
+        {
+            if (HasCompanion(sourcePath + "-wal") || HasCompanion(sourcePath + "-journal") ||
+                HasCompanion(sourcePath + "-shm")) return false;
+            WriteSnapshot(backupPath, source: null, detached: input);
+            return true;
+        }
+    }
+
+    private static void BackupDatabase(string sourcePath, string backupPath)
+    {
+        if (TryBackupStandaloneFile(sourcePath, backupPath)) return;
+        using var source = LegacyKanbanDatabaseReader.CreateReadOnlyConnection(sourcePath);
+        source.Open();
+        using var read = source.BeginTransaction(deferred: true);
+        using var inspect = source.CreateCommand();
+        inspect.Transaction = read;
+        // Start the read before checking journal mode. A rollback-mode writer cannot change
+        // the main file or switch to WAL while this shared lock protects the byte-for-byte copy.
+        inspect.CommandText = "SELECT COUNT(*) FROM sqlite_schema";
+        inspect.ExecuteScalar();
+        inspect.CommandText = "PRAGMA journal_mode";
+        if (inspect.ExecuteScalar() is "delete")
+        {
+            File.Copy(sourcePath, backupPath, overwrite: false);
+            return;
+        }
+
+        // WAL can hold committed pages that have not reached the main database yet.
+        WriteSnapshot(backupPath, source, detached: null);
+    }
+
+    private static void WriteSnapshot(string backupPath, SqliteConnection? source, FileStream? detached)
+    {
+        var stagingPath = Path.Combine(Path.GetDirectoryName(backupPath)!, $"{Guid.NewGuid():N}.tmp");
+        var output = File.Open(stagingPath, FileMode.CreateNew);
+        try
+        {
+            using (output)
+            {
+                detached?.CopyTo(output);
+            }
+            using (var target = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = stagingPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false
+            }.ToString()))
+            {
+                target.Open();
+                source?.BackupDatabase(target);
+                // Read-only consumers should not need or create companion WAL files.
+                using var command = target.CreateCommand();
+                command.CommandText = "SELECT COUNT(*) FROM sqlite_schema";
+                command.ExecuteScalar();
+                command.CommandText = "PRAGMA journal_mode=DELETE";
+                if (command.ExecuteScalar() is not "delete")
+                    throw new InvalidOperationException("The SQLite backup could not be made self-contained.");
+            }
+
+            File.Move(stagingPath, backupPath, overwrite: false);
+        }
+        catch
+        {
+            File.Delete(stagingPath);
+            throw;
+        }
+    }
+
     private string TryBackupCurrentDatabase(KanbanDbContext db, string timestamp, List<string> warnings)
     {
         try
@@ -186,7 +284,7 @@ public sealed class LegacyKanbanMigrationService(
             }
 
             var backupPath = Path.Combine(_backupRoot, $"kanban-tasker-before-legacy-import-{timestamp}.db");
-            File.Copy(path, backupPath, overwrite: false);
+            BackupDatabase(path, backupPath);
             return backupPath;
         }
         catch (Exception ex)

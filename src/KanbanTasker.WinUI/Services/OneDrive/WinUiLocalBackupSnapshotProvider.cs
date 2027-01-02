@@ -39,15 +39,18 @@ public sealed class WinUiLocalBackupSnapshotProvider : ILocalBackupSnapshotProvi
         Directory.CreateDirectory(Path.GetDirectoryName(stagedDatabasePath)!);
 
         cancellationToken.ThrowIfCancellationRequested();
+        // A pooled handle can keep the snapshot locked when the ZIP writer opens it.
         await using (var source = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = _databasePath,
+            Pooling = false,
             Mode = SqliteOpenMode.ReadOnly,
             Cache = SqliteCacheMode.Shared
         }.ToString()))
         await using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = stagedDatabasePath,
+            Pooling = false,
             Mode = SqliteOpenMode.ReadWriteCreate
         }.ToString()))
         {
@@ -101,6 +104,7 @@ public sealed class WinUiLocalBackupSnapshotProvider : ILocalBackupSnapshotProvi
         await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = databasePath,
+            Pooling = false,
             Mode = SqliteOpenMode.ReadOnly
         }.ToString());
         await connection.OpenAsync(cancellationToken);

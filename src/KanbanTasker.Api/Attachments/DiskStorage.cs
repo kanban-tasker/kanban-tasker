@@ -137,7 +137,7 @@ public sealed class DiskStorage : IAttachmentStorage, IWorkspaceExportArtifactSt
                 var size = new FileInfo(temp).Length;
                 await remote.PutAsync(Path.GetFileName(path), temp, ct);
                 // This directory is a durable index even when the bytes are remote.
-                File.WriteAllText(temp, JsonSerializer.Serialize(size));
+                await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(size), ct);
             }
             lock (gate)
             {

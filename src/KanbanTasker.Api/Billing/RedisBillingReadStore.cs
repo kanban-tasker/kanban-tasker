@@ -128,7 +128,7 @@ internal sealed class RedisBillingReadStore : IBillingReadStore
         return (long)Math.Ceiling(duration.TotalMilliseconds);
     }
 
-    private static bool IsName(string value) => Regex.IsMatch(value, "^[a-zA-Z0-9_-]{1,64}$", RegexOptions.CultureInvariant);
+    private static bool IsName(string value) => Regex.IsMatch(value, "^[a-zA-Z0-9_-]{1,64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private const string ReadFreshScript = """
         local stamp = redis.call('TIME')

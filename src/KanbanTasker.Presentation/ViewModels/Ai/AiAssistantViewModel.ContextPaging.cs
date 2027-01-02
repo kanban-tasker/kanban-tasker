@@ -31,7 +31,7 @@ public sealed partial class AiAssistantViewModel
         get => _contextSearchText;
         set
         {
-            if (SetProperty(ref _contextSearchText, value)) QueueContextSearch();
+            if (SetProperty(ref _contextSearchText, value)) _ = UiTask.ObserveAsync(QueueContextSearchAsync());
         }
     }
 
@@ -62,7 +62,7 @@ public sealed partial class AiAssistantViewModel
         }
     }
 
-    private async void QueueContextSearch()
+    private async Task QueueContextSearchAsync()
     {
         if (!UsesPagedContextChoices || _contextReadsClosed) return;
         var delay = new CancellationTokenSource();
@@ -72,7 +72,8 @@ public sealed partial class AiAssistantViewModel
         try
         {
             await Task.Delay(250, delay.Token);
-            if (ReferenceEquals(_contextSearchDelay, delay)) await ResetContextPagesAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_contextSearchDelay, delay))
+                await ResetContextPagesAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally

@@ -78,7 +78,7 @@ public sealed class BrowserRequestSecurityMiddleware(RequestDelegate next)
             status = StatusCodes.Status403Forbidden,
             code,
             detail = message
-        });
+        }, cancellationToken: context.RequestAborted);
     }
 }
 

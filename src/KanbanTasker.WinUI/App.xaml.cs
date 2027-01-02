@@ -54,7 +54,6 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     public static bool IsMainWindowActive { get; private set; }
 
-    private readonly CancellationTokenSource _startupNavigation = new();
     private bool _startupPromptsQueued;
     private Task? _startupPromptsTask;
     private int _pendingRedirectedActivation;
@@ -66,7 +65,6 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     private void DeferStartupPromptsForNavigation()
     {
-        _startupNavigation.Cancel();
         ServiceHost.Services.GetRequiredService<ReleaseNotesExperienceService>().DeferForNavigation();
     }
 

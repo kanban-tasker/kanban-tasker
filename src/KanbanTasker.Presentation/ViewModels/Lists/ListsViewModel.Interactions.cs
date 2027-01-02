@@ -20,7 +20,7 @@ public sealed partial class ListsViewModel
 
     public bool TryOpenItemEditor(ListItemSelection selection)
     {
-        if (!IsInteractionCurrent(selection.Context) || selection.Item.Id <= 0
+        if (IsBusy || !IsInteractionCurrent(selection.Context) || selection.Item.Id <= 0
             || selection.Item.ListId != selection.Context.ListId) return false;
         OpenItemEditor(selection.Item);
         return true;

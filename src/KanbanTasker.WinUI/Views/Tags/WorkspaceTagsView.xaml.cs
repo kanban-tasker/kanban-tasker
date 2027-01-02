@@ -1,3 +1,4 @@
+using KanbanTasker.Presentation;
 using KanbanTasker.Presentation.Models;
 using KanbanTasker.Presentation.ViewModels;
 using KanbanTasker.Shared.Dto;
@@ -152,8 +153,8 @@ public sealed partial class WorkspaceTagsView : Page
         ContentGrid.ColumnSpacing = _isCompact ? 0 : 16;
         CatalogColumn.Width = _isCompact ? new GridLength(1, GridUnitType.Star) : new GridLength(320);
         EditorColumn.Width = _isCompact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        CatalogRow.Height = _isCompact ? new GridLength(1, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
-        EditorRow.Height = _isCompact ? new GridLength(0) : new GridLength(0);
+        CatalogRow.Height = new GridLength(1, GridUnitType.Star);
+        EditorRow.Height = new GridLength(0);
         Grid.SetRow(CatalogPane, 0);
         Grid.SetColumn(CatalogPane, 0);
         Grid.SetRow(EditorPane, _isCompact ? 1 : 0);
@@ -274,7 +275,7 @@ public sealed partial class WorkspaceTagsView : Page
             {
                 ViewModel.SearchText = string.Empty;
                 WorkspaceTagsList.SelectedItem = ViewModel.SelectedTag;
-                ShowSaveConfirmation("Tag created.");
+                _ = UiTask.ObserveAsync(ShowSaveConfirmationAsync("Tag created."));
 
                 if (_isCompact)
                 {
@@ -296,14 +297,14 @@ public sealed partial class WorkspaceTagsView : Page
             }
 
             WorkspaceTagsList.SelectedItem = ViewModel.SelectedTag;
-            ShowSaveConfirmation("Changes saved.");
+            _ = UiTask.ObserveAsync(ShowSaveConfirmationAsync("Changes saved."));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
     }
 
-    private async void ShowSaveConfirmation(string message)
+    private async Task ShowSaveConfirmationAsync(string message)
     {
         var version = ++_saveConfirmationVersion;
         var cancellationToken = NavigationToken;

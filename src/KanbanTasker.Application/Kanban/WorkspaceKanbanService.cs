@@ -665,9 +665,10 @@ public sealed partial class WorkspaceKanbanService(
         }
 
         var positionKey = ResolvePositionKey(neighbors.After?.PositionKey, neighbors.Before?.PositionKey);
-        var requiresColumnRefresh = positionKey is null;
-        if (requiresColumnRefresh)
+        var requiresColumnRefresh = false;
+        if (positionKey is null)
         {
+            requiresColumnRefresh = true;
             await TaskColumnRankRebalance.ExecuteAsync(db, movedTask.BoardId, targetCategory, movedTask.Id,
                 cancellationToken, group);
             neighbors = await TaskMoveNeighborQueries.ReadAsync(db, movedTask.BoardId, targetCategory,
@@ -677,7 +678,7 @@ public sealed partial class WorkspaceKanbanService(
         }
 
         movedTask.Category = targetCategory;
-        movedTask.PositionKey = positionKey ?? throw new InvalidOperationException("Unable to allocate task position.");
+        movedTask.PositionKey = positionKey.Value;
         return requiresColumnRefresh;
     }
 

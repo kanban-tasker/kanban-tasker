@@ -264,10 +264,12 @@ public sealed partial class ListsViewModelTagTests
     {
         public FakeListServices LegacyLists = new();
         public Func<int, int, TaskListItemDto?>? Detail { get; set; }
+        public Func<CancellationToken, Task<IReadOnlyList<TaskListDto>>>? PendingLists { get; set; }
+        public Func<CancellationToken, Task<TaskListItemDto?>>? PendingItem { get; set; }
         public Task<IReadOnlyList<TaskListDto>> ReadLegacyListsAsync(int workspaceId, ClientBillingAccountContext account, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<TaskListDto>>(LegacyLists.GetLists(includeItems: false));
+            PendingLists?.Invoke(cancellationToken) ?? Task.FromResult<IReadOnlyList<TaskListDto>>(LegacyLists.GetLists(includeItems: false));
         public Task<TaskListItemDto?> ReadItemAsync(int workspaceId, int listId, int itemId, ClientBillingAccountContext account, CancellationToken cancellationToken) =>
-            Task.FromResult(Detail is null ? LegacyLists.GetItem(listId, itemId) : Detail(listId, itemId));
+            PendingItem?.Invoke(cancellationToken) ?? Task.FromResult(Detail is null ? LegacyLists.GetItem(listId, itemId) : Detail(listId, itemId));
         public int MutationCalls { get; private set; }
         public Task<ListTaskDestination?> ReadFirstTaskDestinationAsync(int workspaceId,
             ClientBillingAccountContext account, CancellationToken cancellationToken) => Task.FromResult<ListTaskDestination?>(new(7, "Open"));

@@ -8,8 +8,46 @@ using Xunit;
 
 namespace KanbanTasker.Presentation.Tests;
 
+// The switcher test holds a real dispatcher callback after the debounce timer fires.
+// Keep unrelated thread-pool work out of that scheduling window.
+[CollectionDefinition(nameof(MainViewModelWorkspaceSwitcherTests), DisableParallelization = true)]
+public sealed class WorkspaceSwitcherDispatchCollection { }
+
+[Collection(nameof(MainViewModelWorkspaceSwitcherTests))]
 public sealed partial class MainViewModelWorkspaceSwitcherTests
 {
+    [Fact]
+    public async Task ClosingAfterTheSearchDelayDiscardsTheQueuedDispatcherCallback()
+    {
+        var service = DispatchProxy.Create<WorkspaceCatalogPagingTests.IPagedSelection, WorkspaceCatalogPagingTests.PageSource>();
+        var source = (WorkspaceCatalogPagingTests.PageSource)(object)service;
+        var session = DispatchProxy.Create<IBackendSessionService, WorkspacesViewModelTests.SessionProxy>();
+        var model = new MainViewModel(new FakeNavigationService(), new FakeBackendAvailabilityService(true), service, session);
+        var dispatcher = new DelayedDispatcher();
+        var previous = SynchronizationContext.Current;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(dispatcher);
+            model.WorkspaceSwitcherSearchText = "Draft";
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        var resume = await dispatcher.Pending.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        model.CloseWorkspaceSwitcher();
+        resume();
+        Assert.Empty(source.Requests);
+        Assert.Empty(model.WorkspaceSwitcherItems);
+    }
+
+    private sealed class DelayedDispatcher : SynchronizationContext
+    {
+        public TaskCompletionSource<Action> Pending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override void Post(SendOrPostCallback d, object? state) => Pending.TrySetResult(() => d(state));
+    }
+
     [Fact]
     public async Task HostedSwitcherRoundTripBoundsRowsWithoutLosingExactCurrentWorkspace()
     {

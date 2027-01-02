@@ -186,13 +186,13 @@ public sealed class AiContextPageCollection : Observable
             _cooldown?.Cancel();
             var cooldown = new CancellationTokenSource();
             _cooldown = cooldown;
-            NotifyAfterCooldownAsync(cooldown, _generation);
+            _ = UiTask.ObserveAsync(NotifyAfterCooldownAsync(cooldown, _generation));
             Error = "Too many requests. Wait for the cooldown, then retry board context.";
         }
         else Error = "Board context could not load. Retry or return to the beginning.";
     }
 
-    private async void NotifyAfterCooldownAsync(CancellationTokenSource cooldown, long generation)
+    private async Task NotifyAfterCooldownAsync(CancellationTokenSource cooldown, long generation)
     {
         try
         {

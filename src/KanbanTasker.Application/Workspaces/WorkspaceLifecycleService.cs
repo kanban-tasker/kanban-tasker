@@ -87,12 +87,12 @@ public sealed class WorkspaceLifecycleService(
         await db.SaveChangesAsync(cancellationToken);
 
         var impact = await BuildImpactAsync(db, workspace, cancellationToken);
-        var taskIds = await db.Tasks.AsNoTracking()
-            .Where(task => task.Board != null && task.Board.WorkspaceId == workspaceId)
-            .Select(task => task.Id)
-            .ToListAsync(cancellationToken);
-        if (taskIds.Count > 0)
+        if (impact.TaskCount > 0)
         {
+            // Keep both dependency checks in SQL so large workspaces cannot exhaust the parameter limit.
+            var taskIds = db.Tasks.AsNoTracking()
+                .Where(task => task.Board != null && task.Board.WorkspaceId == workspaceId)
+                .Select(task => task.Id);
             await db.Dependencies
                 .Where(dependency => taskIds.Contains(dependency.BlockingTaskId) || taskIds.Contains(dependency.BlockedTaskId))
                 .ExecuteDeleteAsync(cancellationToken);

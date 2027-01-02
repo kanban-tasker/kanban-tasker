@@ -18,6 +18,7 @@ public sealed class EfTaskRepository(
     public List<TaskDto> GetAll(bool includeDetails)
     {
         using var db = dbContextFactory.CreateDbContext();
+        using var snapshot = includeDetails ? TaskGraphReads.BeginRead(db) : null;
         return QueryTasks(db, includeDetails)
             .OrderBy(task => task.BoardId)
             .ThenBy(task => task.Category)
@@ -31,6 +32,7 @@ public sealed class EfTaskRepository(
     public List<TaskDto> Search(TaskSearchOptions options, bool includeDetails)
     {
         using var db = dbContextFactory.CreateDbContext();
+        using var snapshot = includeDetails ? TaskGraphReads.BeginRead(db) : null;
         var query = QueryTasks(db, includeDetails);
 
         if (!options.IncludeArchived)
@@ -55,6 +57,7 @@ public sealed class EfTaskRepository(
 
         if (!string.IsNullOrWhiteSpace(options.Query))
         {
+            var scope = query;
             var needle = options.Query.Trim();
             query = query.Where(task =>
                 task.Title.Contains(needle) ||
@@ -65,6 +68,15 @@ public sealed class EfTaskRepository(
                 task.Attachments.Any(attachment => attachment.FileName.Contains(needle)) ||
                 task.Steps.Any(step => step.Title.Contains(needle)) ||
                 task.NoteVersions.Any(note => note.Content.Contains(needle)));
+
+            if (snapshot is not null && db.Database.IsSqlite())
+            {
+                // Search once per snapshot. Pass all matching IDs as one SQLite JSON parameter
+                // so each collection read avoids rescanning the text and related records.
+                var ids = query.Select(task => task.Id).ToArray();
+                if (ids.Length == 0) return [];
+                query = scope.Where(task => EF.Parameter(ids).Contains(task.Id));
+            }
         }
 
         if (!db.Database.IsSqlite())
@@ -91,6 +103,7 @@ public sealed class EfTaskRepository(
     public TaskDto? Get(int id, bool includeDetails)
     {
         using var db = dbContextFactory.CreateDbContext();
+        using var snapshot = includeDetails ? TaskGraphReads.BeginRead(db) : null;
         return QueryTasks(db, includeDetails).SingleOrDefault(task => task.Id == id)?.ToDto();
     }
 
@@ -214,7 +227,7 @@ public sealed class EfTaskRepository(
             .Where(task => task.Board != null && task.Board.WorkspaceId == workspaceId);
         if (includeDetails)
         {
-            query = query
+            query = TaskGraphReads.ApplyReadMode(db, query)
                 .Include(task => task.Board)
                 .Include(task => task.Attachments)
                 .Include(task => task.Steps)

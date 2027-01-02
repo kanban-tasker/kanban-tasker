@@ -34,14 +34,14 @@ public sealed class CapacityHumanPhaseOptions
     }
 
     private static bool Identifier(string value) => value is not null &&
-        Regex.IsMatch(value, @"\A[a-f0-9]{32}\z", RegexOptions.CultureInvariant);
+        Regex.IsMatch(value, @"\A[a-f0-9]{32}\z", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private static bool Utc(string value, out DateTimeOffset result)
     {
         result = default;
         return value is not null && Regex.IsMatch(value,
             @"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,7})?(?:Z|\+00:00)\z",
-            RegexOptions.CultureInvariant)
+            RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1))
             && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out result)
             && result.Offset == TimeSpan.Zero;
     }

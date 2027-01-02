@@ -10,21 +10,25 @@ namespace KanbanTasker.Application.Tests.Workspaces;
 
 public sealed class LegacyKanbanMigrationServiceTests
 {
-    [Fact]
-    public async Task ImportAsync_WhenCurrentDatabaseBackupFails_LeavesBothDatabasesUnchanged()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImportAsync_WhenCurrentDatabaseBackupFails_LeavesBothDatabasesUnchanged(bool existingFile)
     {
         await using var fixture = await LegacyMigrationFixture.CreateAsync();
         var legacyPath = await fixture.CreateLegacyDatabaseAsync();
         var legacyBytes = await ReadDatabaseBytesAsync(legacyPath);
         var backupRoot = Path.Combine(fixture.DataPaths.DataRoot, "MigrationBackups");
+        var blockedPath = string.Empty;
         fixture.Factory.BeforeCreateContext = () =>
         {
             // The source copy already exists when the destination context is requested.
-            // Block that exact attempt's backup with a directory, without timing or ACL assumptions.
+            // Block that exact attempt's backup, without timing or ACL assumptions.
             var sourceBackup = Directory.GetFiles(backupRoot, "legacy-*.db").Single();
             var timestampFileName = Path.GetFileName(sourceBackup)["legacy-".Length..];
-            Directory.CreateDirectory(Path.Combine(backupRoot,
-                $"kanban-tasker-before-legacy-import-{timestampFileName}"));
+            blockedPath = Path.Combine(backupRoot, $"kanban-tasker-before-legacy-import-{timestampFileName}");
+            if (existingFile) File.WriteAllText(blockedPath, "Previous backup");
+            else Directory.CreateDirectory(blockedPath);
         };
         var subject = new LegacyKanbanMigrationService(fixture.Factory, fixture.DataPaths);
 
@@ -42,6 +46,8 @@ public sealed class LegacyKanbanMigrationServiceTests
         Assert.Contains(result.Warnings, warning => warning.StartsWith("Current database backup failed:"));
         Assert.Equal(legacyBytes, await ReadDatabaseBytesAsync(legacyPath));
         Assert.Equal(legacyBytes, await ReadDatabaseBytesAsync(result.LegacyBackupPath));
+        if (existingFile) Assert.Equal("Previous backup", await File.ReadAllTextAsync(blockedPath));
+        Assert.Empty(Directory.GetFiles(backupRoot, "*.tmp*"));
         await using var db = await fixture.Factory.CreateDbContextAsync();
         Assert.Single(await db.Workspaces.ToListAsync());
         Assert.Equal("Personal Tasks", (await db.Boards.SingleAsync()).Name);
@@ -118,6 +124,124 @@ public sealed class LegacyKanbanMigrationServiceTests
         Assert.Equal(1, exportTaskCount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImportAsync_CapturesCommittedWalChangesInBothBackups(bool legacyUsesWal)
+    {
+        await using var fixture = await LegacyMigrationFixture.CreateAsync();
+        var legacyPath = await fixture.CreateLegacyDatabaseAsync();
+        await using var legacy = new SqliteConnection($"Data Source={legacyPath};Pooling=False");
+        if (legacyUsesWal)
+        {
+            await legacy.OpenAsync();
+            await using var command = legacy.CreateCommand();
+            command.CommandText = """
+                PRAGMA journal_mode=WAL;
+                PRAGMA wal_autocheckpoint=0;
+                INSERT INTO tblTasks (Id, BoardID, Title, Category, ColumnIndex)
+                VALUES (31, 10, 'New legacy card', 'Backlog', 1);
+                """;
+            await command.ExecuteNonQueryAsync();
+            Assert.True(new FileInfo(legacyPath + "-wal").Length > 0);
+        }
+
+        await using var current = await fixture.Factory.CreateDbContextAsync();
+        await current.Database.OpenConnectionAsync();
+        await current.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;");
+        (await current.Workspaces.SingleAsync()).Name = "Changed before import";
+        await current.SaveChangesAsync();
+        Assert.True(new FileInfo(current.Database.GetDbConnection().DataSource + "-wal").Length > 0);
+
+        var subject = new LegacyKanbanMigrationService(fixture.Factory, fixture.DataPaths);
+        var result = await subject.ImportAsync(legacyPath);
+
+        Assert.True(result.Success, result.Message);
+        string[] expected = legacyUsesWal ? ["Legacy card", "New legacy card"] : ["Legacy card"];
+        Assert.Equal(expected.Length, result.TasksImported);
+        Assert.Equal(expected,
+            await current.Tasks.AsNoTracking().OrderBy(t => t.Title).Select(t => t.Title).ToArrayAsync());
+        Assert.Equal(expected, await ReadLegacyTitlesAsync(result.LegacyBackupPath));
+        await using (var backup = new KanbanDbContext(new DbContextOptionsBuilder<KanbanDbContext>()
+            .UseSqlite($"Data Source={result.NewDatabaseBackupPath};Mode=ReadOnly;Pooling=False").Options))
+        {
+            Assert.Equal("Changed before import", (await backup.Workspaces.SingleAsync()).Name);
+            Assert.Equal("Personal Tasks", (await backup.Boards.SingleAsync()).Name);
+            Assert.Equal(2, await backup.Tasks.CountAsync());
+        }
+
+        var backupRoot = Path.Combine(fixture.DataPaths.DataRoot, "MigrationBackups");
+        Assert.Equal(new[] { result.LegacyBackupPath, result.NewDatabaseBackupPath }.Order(),
+            Directory.GetFiles(backupRoot).Order());
+        File.Move(result.LegacyBackupPath, result.LegacyBackupPath + ".moved");
+        File.Move(result.NewDatabaseBackupPath, result.NewDatabaseBackupPath + ".moved");
+    }
+
+    [Fact]
+    public async Task ImportAsync_ClosedWalSourceRemainsAStandaloneFileOnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        await using var fixture = await LegacyMigrationFixture.CreateAsync();
+        var path = await fixture.CreateLegacyDatabaseAsync();
+        await using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode=WAL";
+            Assert.Equal("wal", await command.ExecuteScalarAsync());
+            command.CommandText = "UPDATE tblTasks SET Title = 'Saved before closing'";
+            await command.ExecuteNonQueryAsync();
+        }
+        Assert.False(File.Exists(path + "-wal"));
+        Assert.False(File.Exists(path + "-shm"));
+        var bytes = await File.ReadAllBytesAsync(path);
+
+        var service = new LegacyKanbanMigrationService(fixture.Factory, fixture.DataPaths);
+        var imported = await service.ImportAsync(path);
+
+        Assert.True(imported.Success, imported.Message);
+        Assert.Equal(1, imported.TasksImported);
+        Assert.Equal(new[] { "Saved before closing" }, await ReadLegacyTitlesAsync(imported.LegacyBackupPath));
+        Assert.False(File.Exists(imported.LegacyBackupPath + "-wal"));
+        Assert.False(File.Exists(imported.LegacyBackupPath + "-shm"));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.False(File.Exists(path + "-wal"));
+        Assert.False(File.Exists(path + "-shm"));
+    }
+
+    [Fact]
+    public async Task ImportAsync_InvalidSourceDoesNotPublishBackupOrChangeCurrentDatabase()
+    {
+        await using var fixture = await LegacyMigrationFixture.CreateAsync();
+        var path = Path.Combine(fixture.DataPaths.DataRoot, "invalid.db");
+        await File.WriteAllTextAsync(path, "Not a SQLite database");
+        var subject = new LegacyKanbanMigrationService(fixture.Factory, fixture.DataPaths);
+
+        var result = await subject.ImportAsync(path);
+
+        Assert.False(result.Success);
+        Assert.Empty(result.LegacyBackupPath);
+        Assert.Empty(result.NewDatabaseBackupPath);
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(fixture.DataPaths.DataRoot, "MigrationBackups")));
+        Assert.Equal("Not a SQLite database", await File.ReadAllTextAsync(path));
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        Assert.Equal("Personal Tasks", (await db.Boards.SingleAsync()).Name);
+        Assert.Equal(2, await db.Tasks.CountAsync());
+    }
+
+    private static async Task<string[]> ReadLegacyTitlesAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Title FROM tblTasks ORDER BY Title";
+        await using var reader = await command.ExecuteReaderAsync();
+        var titles = new List<string>();
+        while (await reader.ReadAsync()) titles.Add(reader.GetString(0));
+        return titles.ToArray();
+    }
+
     private static async Task<byte[]> ReadDatabaseBytesAsync(string path)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -146,7 +270,7 @@ public sealed class LegacyKanbanMigrationServiceTests
             Directory.CreateDirectory(tempRoot);
             var activeDatabasePath = Path.Combine(tempRoot, "kanban.db");
             var options = new DbContextOptionsBuilder<KanbanDbContext>()
-                .UseSqlite($"Data Source={activeDatabasePath}")
+                .UseSqlite($"Data Source={activeDatabasePath};Pooling=False")
                 .Options;
             var factory = new TestDbContextFactory(options);
             await using var db = await factory.CreateDbContextAsync();
@@ -158,7 +282,7 @@ public sealed class LegacyKanbanMigrationServiceTests
         public async Task<string> CreateLegacyDatabaseAsync()
         {
             var path = Path.Combine(_tempRoot, "legacy.db");
-            await using var connection = new SqliteConnection($"Data Source={path}");
+            await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
             await connection.OpenAsync();
 
             await ExecuteAsync(connection, """

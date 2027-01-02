@@ -554,7 +554,7 @@ public sealed partial class RemoteBillingGateway(
         var timeout = authentication?.RemainingTimeout ?? NormalizeTimeout(_options.RequestTimeout);
         var operation = ClassifyOperation(path);
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (timeout == TimeSpan.Zero) timeoutSource.Cancel();
+        if (timeout == TimeSpan.Zero) await timeoutSource.CancelAsync();
         else timeoutSource.CancelAfter(timeout);
         var requestCancellationToken = timeoutSource.Token;
         var stopwatch = Stopwatch.StartNew();

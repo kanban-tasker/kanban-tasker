@@ -13,6 +13,45 @@ namespace KanbanTasker.Presentation.Tests;
 public sealed class BoardViewModelAttachmentTests
 {
     [Fact]
+    public async Task FailedReadDrainsTheActiveBlockEvenWhenACancellationCallbackThrows()
+    {
+        var drain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var handler = new UploadHandler(drain.Task, blocks: true);
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://kanban.test/") };
+        using var blob = new HttpClient(handler, disposeHandler: false);
+        using var stream = new BrokenSource();
+        var client = new KanbanApiClient(http, blob);
+        var upload = client.UploadAttachmentAsync(17, 23, stream, "fixture.txt", "text/plain");
+        try
+        {
+            await handler.Stopping.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(upload.IsCompleted);
+            Assert.Equal(0, handler.CancelCount);
+        }
+        finally
+        {
+            drain.SetResult();
+        }
+
+        var failure = await Assert.ThrowsAsync<IOException>(() => upload.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Same(stream.Failure, failure);
+        Assert.Equal(1, handler.CancelCount);
+        Assert.Equal(0, handler.CompleteCount);
+    }
+
+    private sealed class BrokenSource() : MemoryStream(new byte[2])
+    {
+        public IOException Failure { get; } = new("Read failed");
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position == 0) return base.ReadAsync(buffer, cancellationToken);
+            cancellationToken.Register(() => throw new InvalidOperationException("Cancellation callback failed"));
+            throw Failure;
+        }
+    }
+
+    [Fact]
     public async Task CompletedUploadRemainsSuccessfulAfterHttpContentDisposesSourceStream()
     {
         var sourcePath = Path.Combine(Path.GetTempPath(), $"kanban-upload-{Guid.NewGuid():N}.txt");
@@ -84,8 +123,9 @@ public sealed class BoardViewModelAttachmentTests
         }
     }
 
-    private sealed class UploadHandler(Task allowTransfer) : HttpMessageHandler
+    private sealed class UploadHandler(Task allowTransfer, bool blocks = false) : HttpMessageHandler
     {
+        public TaskCompletionSource Stopping { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int StartCount { get; private set; }
         public int TransferCount { get; private set; }
         public int CompleteCount { get; private set; }
@@ -109,13 +149,24 @@ public sealed class BoardViewModelAttachmentTests
                     {
                         Attachment = attachment,
                         UploadUrl = "https://blob.test/upload",
-                        TransferMode = "single"
+                        TransferMode = blocks ? "block" : "single",
+                        BlockSizeBytes = 1,
+                        BlockUploadConcurrency = 2
                     })
                 };
             }
             if (request.RequestUri.Host == "blob.test")
             {
-                await allowTransfer.WaitAsync(cancellationToken);
+                try
+                {
+                    await allowTransfer.WaitAsync(cancellationToken);
+                }
+                catch (OperationCanceledException) when (blocks)
+                {
+                    Stopping.SetResult();
+                    await allowTransfer;
+                    throw;
+                }
                 Assert.Equal("synthetic attachment", await request.Content!.ReadAsStringAsync(cancellationToken));
                 TransferCount++;
                 return new HttpResponseMessage(HttpStatusCode.Created);

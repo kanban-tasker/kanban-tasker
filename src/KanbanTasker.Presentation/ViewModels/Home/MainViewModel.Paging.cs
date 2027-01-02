@@ -87,7 +87,7 @@ public partial class MainViewModel
         WorkspaceSwitcherItems.Clear();
     }
 
-    private async void QueueSwitcherQuery()
+    private async Task QueueSwitcherQueryAsync()
     {
         var delay = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref _switcherQueryDelay, delay);
@@ -96,7 +96,8 @@ public partial class MainViewModel
         try
         {
             await Task.Delay(TimeSpan.FromMilliseconds(250), delay.Token);
-            if (ReferenceEquals(_switcherQueryDelay, delay)) await LoadMoreSwitcherWorkspacesAsync();
+            if (!delay.IsCancellationRequested && ReferenceEquals(_switcherQueryDelay, delay))
+                await LoadMoreSwitcherWorkspacesAsync();
         }
         catch (OperationCanceledException) when (delay.IsCancellationRequested) { }
         finally

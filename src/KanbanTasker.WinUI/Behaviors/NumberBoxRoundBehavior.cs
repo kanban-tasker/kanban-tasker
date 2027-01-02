@@ -41,7 +41,7 @@ namespace KanbanTasker.WinUI.Behaviors
         private void Control_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
         {
             double roundedValue = Math.Round(sender.Value, DecimalPlaces);
-            if (roundedValue != sender.Value)
+            if (!roundedValue.Equals(sender.Value))
             {
                 sender.Value = roundedValue;
             }

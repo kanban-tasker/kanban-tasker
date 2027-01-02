@@ -318,7 +318,8 @@
                     </Button>
                 </Grid>
 
-                <ScrollViewer Grid.Row="1" Padding="0,0,6,0">
+                <ScrollViewer Grid.Row="1" Padding="0,0,6,0"
+                              IsEnabled="{x:Bind ViewModel.EditorInputsEnabled, Mode=OneWay}">
                     <Grid>
                         <StackPanel
                             Spacing="14"
@@ -666,6 +667,7 @@
                             <TextBox PlaceholderText="Search lists" AutomationProperties.Name="Search all lists"
                                      Text="{x:Bind ViewModel.CatalogQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             <ListView x:Name="CatalogList" Grid.Row="1" Background="Transparent" ItemTemplate="{StaticResource ListSummaryTemplate}"
+                                      IsEnabled="{x:Bind ViewModel.CanSelectCatalogList, Mode=OneWay}"
                                       ItemsSource="{x:Bind ViewModel.CatalogPages.Items}" IsItemClickEnabled="True"
                                       ItemClick="CatalogList_ItemClick" Loaded="CatalogList_Loaded" SelectionMode="Single"
                                       helpers:IncrementalScroll.Command="{x:Bind ViewModel.LoadMoreListsCommand}"
@@ -760,7 +762,7 @@
                         VerticalAlignment="Center"
                         Orientation="Horizontal"
                         Spacing="8">
-                        <Button Click="NewItemButton_Click" ToolTipService.ToolTip="New item">
+                        <Button Command="{x:Bind ViewModel.OpenNewItemEditorCommand}" ToolTipService.ToolTip="New item">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <SymbolIcon Symbol="Add" />
                                 <TextBlock Text="New item" />
@@ -950,13 +952,27 @@
                         HorizontalAlignment="Center"
                         FontSize="20"
                         FontWeight="SemiBold"
+                        Visibility="{x:Bind ViewModel.HasLoadError, Converter={StaticResource BooleanToInverseVisibilityConverter}, Mode=OneWay}"
                         Text="Select or create a list" />
                     <TextBlock
                         HorizontalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Visibility="{x:Bind ViewModel.HasLoadError, Converter={StaticResource BooleanToInverseVisibilityConverter}, Mode=OneWay}"
                         Text="Choose a checklist from the left, or create one to start grouping lightweight work."
                         TextAlignment="Center"
                         TextWrapping="WrapWholeWords" />
+                    <StackPanel
+                        Spacing="10"
+                        Visibility="{x:Bind ViewModel.HasLoadError, Converter={StaticResource BooleanToVisibilityConverter}, Mode=OneWay}">
+                        <TextBlock
+                            Text="{x:Bind ViewModel.LoadErrorMessage, Mode=OneWay}"
+                            TextAlignment="Center"
+                            TextWrapping="WrapWholeWords" />
+                        <Button
+                            HorizontalAlignment="Center"
+                            Command="{x:Bind ViewModel.RefreshCommand, Mode=OneWay}"
+                            Content="Refresh lists" />
+                    </StackPanel>
                     <Button
                         HorizontalAlignment="Center"
                         Command="{x:Bind ViewModel.CreateListCommand, Mode=OneWay}"

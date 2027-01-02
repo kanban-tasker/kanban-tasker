@@ -59,20 +59,18 @@ public sealed partial class ListsView : Page
         ViewModel.ListItemWindowChanged -= ListItemWindowChanged;
         ViewModel.ListItemWindowChanged += ListItemWindowChanged;
         SubscribeToTagCatalogChanges();
-        if (ViewModel.LoadedCommand is IAsyncRelayCommand command)
+        // Consume only the link for this visit, before a slow load can outlive the page.
+        var request = _navigationRequestStore.Take();
+        if (request is null)
         {
-            await command.ExecuteAsync(null);
+            if (ViewModel.LoadedCommand is IAsyncRelayCommand command)
+                await command.ExecuteAsync(null);
+            return;
         }
 
-        var request = _navigationRequestStore.Take();
-        if (request != null)
-        {
-            var selected = await ViewModel.SelectListItemForOpenAsync(request.ListId, request.ItemId);
-            if (selected != null && IsLoaded && selected.Item.Id == request.ItemId && selected.Item.ListId == request.ListId)
-            {
-                ViewModel.TryOpenItemEditor(selected);
-            }
-        }
+        var selected = await ViewModel.InitializeForItemAsync(request.ListId, request.ItemId);
+        if (IsLoaded && selected is not null)
+            ViewModel.TryOpenItemEditor(selected);
     }
 
     private void ListsView_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -151,11 +149,6 @@ public sealed partial class ListsView : Page
         Grid.SetRow(GroupDueCheckBox, isNarrow ? 2 : isStacked ? 1 : 0);
         Grid.SetColumn(GroupDueCheckBox, isNarrow ? 2 : 3);
         Grid.SetColumnSpan(GroupDueCheckBox, isNarrow ? 2 : 1);
-    }
-
-    private void NewItemButton_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.OpenNewItemEditor();
     }
 
     private async void ManageWorkspaceTagsButton_Click(object sender, RoutedEventArgs e)
@@ -416,7 +409,8 @@ public sealed partial class ListsView : Page
             return;
         }
 
-        ViewModel.OpenItemEditor(item);
+        if (ViewModel.OpenItemEditorCommand.CanExecute(item))
+            ViewModel.OpenItemEditorCommand.Execute(item);
     }
 
     private static bool TryGetListItem(object sender, out TaskListItemDto item)

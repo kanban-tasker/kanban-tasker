@@ -11,6 +11,7 @@ public static class ApiRateLimitPolicies
     public const string BillingCheckout = "billing-checkout";
     public const string BillingRefresh = "billing-refresh";
     public const string BillingCatalog = "billing-catalog";
+    public const string BillingAppleResolution = "billing-apple-resolution";
     public const string AttachmentUploadStart = "attachment-upload-start";
     public const string PushRegistration = "push-registration";
     public const string BillingEvents = "billing-events";

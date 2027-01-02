@@ -31,20 +31,20 @@ public sealed class LocalWorkspaceExportService(
         var boardIds = await db.Boards.AsNoTracking()
             .Where(board =>
                 board.WorkspaceId != null &&
-                activeWorkspaceIds.Contains(board.WorkspaceId.Value) &&
+                EF.Parameter(activeWorkspaceIds).Contains(board.WorkspaceId.Value) &&
                 board.ArchivedAt == null)
             .Select(board => board.Id)
             .ToListAsync(cancellationToken);
         var listIds = await db.Lists.AsNoTracking()
             .Where(list =>
                 list.WorkspaceId != null &&
-                activeWorkspaceIds.Contains(list.WorkspaceId.Value) &&
+                EF.Parameter(activeWorkspaceIds).Contains(list.WorkspaceId.Value) &&
                 list.ArchivedAt == null)
             .Select(list => list.Id)
             .ToListAsync(cancellationToken);
         var taskIds = await db.Tasks.AsNoTracking()
             .Where(task =>
-                boardIds.Contains(task.BoardId) &&
+                EF.Parameter(boardIds).Contains(task.BoardId) &&
                 !task.IsArchived &&
                 task.ArchivedAt == null)
             .Select(task => task.Id)
@@ -57,11 +57,11 @@ public sealed class LocalWorkspaceExportService(
             TaskCount = taskIds.Count,
             ListCount = listIds.Count,
             ListItemCount = await db.ListItems.AsNoTracking()
-                .CountAsync(item => listIds.Contains(item.ListId) && item.ArchivedAt == null, cancellationToken),
+                .CountAsync(item => EF.Parameter(listIds).Contains(item.ListId) && item.ArchivedAt == null, cancellationToken),
             AttachmentCount = await (from attachment in db.Attachments.AsNoTracking()
                                      join task in db.Tasks on attachment.TaskId equals task.Id
                                      join board in db.Boards on task.BoardId equals board.Id
-                                     where board.WorkspaceId != null && activeWorkspaceIds.Contains(board.WorkspaceId.Value)
+                                     where board.WorkspaceId != null && EF.Parameter(activeWorkspaceIds).Contains(board.WorkspaceId.Value)
                                          && attachment.DeletedAt == null && attachment.UploadStatus == "active"
                                      select attachment.Id).CountAsync(cancellationToken)
         };
@@ -120,7 +120,7 @@ public sealed class LocalWorkspaceExportService(
             using (var archive = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
             {
                 var manifestEntry = archive.CreateEntry("workspace.json", CompressionLevel.Optimal);
-                await using (var manifestStream = manifestEntry.Open())
+                await using (var manifestStream = await manifestEntry.OpenAsync(cancellationToken))
                 {
                     await JsonSerializer.SerializeAsync(manifestStream, manifest, cancellationToken: cancellationToken);
                 }
@@ -137,7 +137,7 @@ public sealed class LocalWorkspaceExportService(
 
                     await using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
                     var entry = archive.CreateEntry(WorkspacePackageContents.AttachmentPath(attachment), CompressionLevel.Optimal);
-                    await using var output = entry.Open();
+                    await using var output = await entry.OpenAsync(cancellationToken);
                     using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                     var buffer = new byte[81920];
                     long copied = 0;
@@ -198,14 +198,7 @@ public sealed class LocalWorkspaceExportService(
                 .OrderBy(board => board.Name)
                 .ToListAsync(cancellationToken);
             var boardIds = boards.Select(board => board.Id).ToList();
-            var tasks = await db.Tasks.AsNoTracking()
-                .Include(task => task.Steps)
-                .Include(task => task.ActivityEntries)
-                .Include(task => task.NoteVersions)
-                .Include(task => task.BlockingDependencies)
-                .Where(task =>
-                    boardIds.Contains(task.BoardId))
-                .ToListAsync(cancellationToken);
+            var tasks = await TaskGraphReads.ExportAsync(db, boardIds, cancellationToken);
             var taskIds = tasks.Select(task => task.Id).ToList();
             var lists = await db.Lists.AsNoTracking()
                 .Where(list => list.WorkspaceId == workspaceId)
@@ -214,7 +207,7 @@ public sealed class LocalWorkspaceExportService(
             var listIds = lists.Select(list => list.Id).ToList();
             var attachments = await db.Attachments.AsNoTracking()
                 .Where(attachment =>
-                    taskIds.Contains(attachment.TaskId) &&
+                    EF.Parameter(taskIds).Contains(attachment.TaskId) &&
                     attachment.DeletedAt == null &&
                     attachment.UploadStatus == "active")
                 .OrderBy(attachment => attachment.TaskId)
@@ -247,7 +240,7 @@ public sealed class LocalWorkspaceExportService(
                 },
                 Boards = boards.Select(board => board.ToDto(includeTasks: false)).ToList(),
                 Columns = (await db.Columns.AsNoTracking()
-                    .Where(column => boardIds.Contains(column.BoardId))
+                    .Where(column => EF.Parameter(boardIds).Contains(column.BoardId))
                     .OrderBy(column => column.BoardId)
                     .ThenBy(column => column.Position)
                     .ToListAsync(cancellationToken))
@@ -271,7 +264,7 @@ public sealed class LocalWorkspaceExportService(
                     .ToList(),
                 Lists = lists.Select(list => list.ToDto(includeItems: false)).ToList(),
                 ListItems = (await db.ListItems.AsNoTracking()
-                    .Where(item => listIds.Contains(item.ListId))
+                    .Where(item => EF.Parameter(listIds).Contains(item.ListId))
                     .OrderBy(item => item.ListId)
                     .ThenBy(item => item.SortOrder)
                     .ToListAsync(cancellationToken))
