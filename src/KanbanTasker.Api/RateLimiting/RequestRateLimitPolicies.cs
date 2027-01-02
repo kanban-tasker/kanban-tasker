@@ -19,6 +19,13 @@ public sealed class RequestRateLimitPolicies
         _additionalRules = additionalRules?.DistinctBy(rule => rule.Name).ToArray() ?? [];
         var configured = options.Value;
         _authenticatedGlobalRule = Create("authenticated-global", configured.AuthenticatedGlobal).Rule;
+        var catalog = Create(ApiRateLimitPolicies.BillingCatalog, configured.BillingCatalog);
+        var apple = Create(ApiRateLimitPolicies.BillingAppleResolution,
+            configured.BillingAppleResolution.Resolve(configured.BillingCatalog), CallerKind.AppleResolution);
+        // The database persists the set of physical rules as part of runtime admission.
+        // Identical limits need only a separate caller partition, even after a restart.
+        if (apple.Rule with { Name = catalog.Rule.Name } == catalog.Rule)
+            apple = apple with { Rule = catalog.Rule };
         _policies = new Dictionary<string, Policy>(StringComparer.Ordinal)
         {
             [ApiRateLimitPolicies.AiAvailability] = Create(ApiRateLimitPolicies.AiAvailability, configured.AiAvailability, CallerKind.Ip),
@@ -29,9 +36,8 @@ public sealed class RequestRateLimitPolicies
             [ApiRateLimitPolicies.SessionRefresh] = Create(ApiRateLimitPolicies.SessionRefresh, configured.SessionRefresh),
             [ApiRateLimitPolicies.BillingCheckout] = Create(ApiRateLimitPolicies.BillingCheckout, configured.BillingCheckout),
             [ApiRateLimitPolicies.BillingRefresh] = Create(ApiRateLimitPolicies.BillingRefresh, configured.BillingRefresh),
-            [ApiRateLimitPolicies.BillingCatalog] = Create(ApiRateLimitPolicies.BillingCatalog, configured.BillingCatalog),
-            [ApiRateLimitPolicies.BillingAppleResolution] = Create(ApiRateLimitPolicies.BillingAppleResolution,
-                configured.BillingAppleResolution.Resolve(configured.BillingCatalog)),
+            [ApiRateLimitPolicies.BillingCatalog] = catalog,
+            [ApiRateLimitPolicies.BillingAppleResolution] = apple,
             [ApiRateLimitPolicies.AttachmentUploadStart] = Create(ApiRateLimitPolicies.AttachmentUploadStart, configured.AttachmentUploadStart, CallerKind.UserAndIp),
             [ApiRateLimitPolicies.PushRegistration] = Create(ApiRateLimitPolicies.PushRegistration, configured.PushRegistration, CallerKind.UserAndIp),
             [ApiRateLimitPolicies.BillingEvents] = Create(ApiRateLimitPolicies.BillingEvents, configured.BillingEvents, CallerKind.Ip)
@@ -41,7 +47,8 @@ public sealed class RequestRateLimitPolicies
     public RateLimitRequest Global(HttpContext context) =>
         new(TrustedUserId(context) is null ? GlobalRule : _authenticatedGlobalRule, Digest(UserOrIp(context)));
 
-    public IReadOnlyList<RateLimitRule> Rules => [GlobalRule, _authenticatedGlobalRule, .. _policies.Values.Select(policy => policy.Rule), .. _additionalRules];
+    public IReadOnlyList<RateLimitRule> Rules =>
+        [GlobalRule, _authenticatedGlobalRule, .. _policies.Values.Select(policy => policy.Rule).Distinct(), .. _additionalRules];
 
     public RateLimitRequest Endpoint(HttpContext context, string policyName)
     {
@@ -54,6 +61,7 @@ public sealed class RequestRateLimitPolicies
         {
             CallerKind.Ip => RemoteIp(context),
             CallerKind.UserAndIp => $"{UserOrIp(context)}:{RemoteIp(context)}",
+            CallerKind.AppleResolution => $"apple-resolution:{UserOrIp(context)}",
             _ => UserOrIp(context)
         };
 
@@ -105,7 +113,8 @@ public sealed class RequestRateLimitPolicies
     {
         UserOrIp,
         Ip,
-        UserAndIp
+        UserAndIp,
+        AppleResolution
     }
 
     private sealed record Policy(RateLimitRule Rule, CallerKind Caller);

@@ -668,7 +668,9 @@ Google Play catalog reads and Apple transaction lookups have separate counters f
 - `GET /api/v1/billing/google-play/catalog` uses `BillingCatalog`.
 - `POST /api/v1/billing/apple/transactions/resolve` uses `BillingAppleResolution`. Each omitted setting inherits its `BillingCatalog` value. For example, set `RateLimits__BillingAppleResolution__PermitLimit=6` to change only the Apple allowance. Purchase verification, subscription recovery and checkout keep their existing limits.
 
-Use the same effective limits on all API instances. A change to the policy set changes the shared admission fingerprint. Drain the previous version before starting the replacement in a shared deployment.
+With matching limits, the API stores separate Apple and Google Play counters under the existing catalog rule. This preserves the database's configuration identity and the existing Play counter. Stop the old instances before switching versions so that all requests use the same partitioning.
+
+Use the same effective limits on all API instances. Setting a different Apple limit creates a new rule. Like other changes to the rate limits, this changes the configuration identity stored in the database. For an existing installation, leave the settings unchanged unless you have a tested [configuration transition and recovery plan](recovery.md). Stopping the previous instances alone does not change the stored identity.
 
 | Permit limit | Window in seconds | Waiting requests |
 | --- | --- | --- |
