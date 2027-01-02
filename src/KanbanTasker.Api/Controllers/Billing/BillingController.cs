@@ -573,7 +573,7 @@ public sealed class BillingController(
     }
 
     [HttpPost("apple/transactions/resolve")]
-    [EnableRateLimiting(ApiRateLimitPolicies.BillingCatalog)]
+    [EnableRateLimiting(ApiRateLimitPolicies.BillingAppleResolution)]
     public async Task<ActionResult<AppleTransactionResolution>> ResolveAppleTransaction(
         AppleSignedTransactionRequest request, CancellationToken cancellationToken)
     {

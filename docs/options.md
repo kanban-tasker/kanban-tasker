@@ -663,6 +663,13 @@ Optional time-bounded load rehearsal metadata. Leave disabled for ordinary use. 
 
 [Rate limit policies](../src/KanbanTasker.Api/RateLimiting/ApiRateLimitOptions.cs) apply per request category. Each row shows the three environment variables and their defaults. Queue capacity zero means the server rejects excess requests immediately. Clients should respect `Retry-After`.
 
+Google Play catalog reads and Apple transaction lookups have separate counters for each account. Each allows 10 requests per minute by default. Both still count toward the global limit. The API selects the counter by route, regardless of which device sent the request.
+
+- `GET /api/v1/billing/google-play/catalog` uses `BillingCatalog`.
+- `POST /api/v1/billing/apple/transactions/resolve` uses `BillingAppleResolution`. Each omitted setting inherits its `BillingCatalog` value. For example, set `RateLimits__BillingAppleResolution__PermitLimit=6` to change only the Apple allowance. Purchase verification, subscription recovery and checkout keep their existing limits.
+
+Use the same effective limits on all API instances. A change to the policy set changes the shared admission fingerprint. Drain the previous version before starting the replacement in a shared deployment.
+
 | Permit limit | Window in seconds | Waiting requests |
 | --- | --- | --- |
 | `RateLimits__AiAvailability__PermitLimit` = 60 | `RateLimits__AiAvailability__WindowSeconds` = 60 | `RateLimits__AiAvailability__QueueLimit` = 0 |
@@ -675,6 +682,7 @@ Optional time-bounded load rehearsal metadata. Leave disabled for ordinary use. 
 | `RateLimits__BillingCheckout__PermitLimit` = 5 | `RateLimits__BillingCheckout__WindowSeconds` = 60 | `RateLimits__BillingCheckout__QueueLimit` = 0 |
 | `RateLimits__BillingRefresh__PermitLimit` = 30 | `RateLimits__BillingRefresh__WindowSeconds` = 60 | `RateLimits__BillingRefresh__QueueLimit` = 0 |
 | `RateLimits__BillingCatalog__PermitLimit` = 10 | `RateLimits__BillingCatalog__WindowSeconds` = 60 | `RateLimits__BillingCatalog__QueueLimit` = 0 |
+| `RateLimits__BillingAppleResolution__PermitLimit` = inherited | `RateLimits__BillingAppleResolution__WindowSeconds` = inherited | `RateLimits__BillingAppleResolution__QueueLimit` = inherited |
 | `RateLimits__AttachmentUploadStart__PermitLimit` = 20 | `RateLimits__AttachmentUploadStart__WindowSeconds` = 60 | `RateLimits__AttachmentUploadStart__QueueLimit` = 0 |
 | `RateLimits__PushRegistration__PermitLimit` = 10 | `RateLimits__PushRegistration__WindowSeconds` = 60 | `RateLimits__PushRegistration__QueueLimit` = 0 |
 | `RateLimits__BillingEvents__PermitLimit` = 60 | `RateLimits__BillingEvents__WindowSeconds` = 60 | `RateLimits__BillingEvents__QueueLimit` = 0 |

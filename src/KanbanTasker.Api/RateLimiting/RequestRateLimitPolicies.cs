@@ -30,6 +30,8 @@ public sealed class RequestRateLimitPolicies
             [ApiRateLimitPolicies.BillingCheckout] = Create(ApiRateLimitPolicies.BillingCheckout, configured.BillingCheckout),
             [ApiRateLimitPolicies.BillingRefresh] = Create(ApiRateLimitPolicies.BillingRefresh, configured.BillingRefresh),
             [ApiRateLimitPolicies.BillingCatalog] = Create(ApiRateLimitPolicies.BillingCatalog, configured.BillingCatalog),
+            [ApiRateLimitPolicies.BillingAppleResolution] = Create(ApiRateLimitPolicies.BillingAppleResolution,
+                configured.BillingAppleResolution.Resolve(configured.BillingCatalog)),
             [ApiRateLimitPolicies.AttachmentUploadStart] = Create(ApiRateLimitPolicies.AttachmentUploadStart, configured.AttachmentUploadStart, CallerKind.UserAndIp),
             [ApiRateLimitPolicies.PushRegistration] = Create(ApiRateLimitPolicies.PushRegistration, configured.PushRegistration, CallerKind.UserAndIp),
             [ApiRateLimitPolicies.BillingEvents] = Create(ApiRateLimitPolicies.BillingEvents, configured.BillingEvents, CallerKind.Ip)
