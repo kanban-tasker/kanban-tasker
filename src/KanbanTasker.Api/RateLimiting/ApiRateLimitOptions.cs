@@ -73,6 +73,9 @@ public sealed class ApiRateLimitOptions
         QueueLimit = 0
     };
 
+    // Existing installations may have tightened BillingCatalog for both stores.
+    public RateLimitBucketOverrides BillingAppleResolution { get; set; } = new();
+
     public RateLimitBucketOptions AttachmentUploadStart { get; set; } = new()
     {
         PermitLimit = 20,
@@ -100,4 +103,18 @@ public sealed class RateLimitBucketOptions
     public int PermitLimit { get; set; }
     public int WindowSeconds { get; set; }
     public int QueueLimit { get; set; }
+}
+
+public sealed class RateLimitBucketOverrides
+{
+    public int? PermitLimit { get; set; }
+    public int? WindowSeconds { get; set; }
+    public int? QueueLimit { get; set; }
+
+    internal RateLimitBucketOptions Resolve(RateLimitBucketOptions defaults) => new()
+    {
+        PermitLimit = PermitLimit ?? defaults.PermitLimit,
+        WindowSeconds = WindowSeconds ?? defaults.WindowSeconds,
+        QueueLimit = QueueLimit ?? defaults.QueueLimit
+    };
 }
