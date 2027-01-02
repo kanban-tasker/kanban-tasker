@@ -1,12 +1,15 @@
 using System.Net;
 using System.Security.Claims;
 using KanbanTasker.Api.Controllers;
+using KanbanTasker.Api.Hosting;
 using KanbanTasker.Api.RateLimiting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace KanbanTasker.Api.Tests;
 
@@ -14,6 +17,46 @@ public sealed class StoreReadLimitTests
 {
     private const string Apple = "/api/v1/billing/apple/transactions/resolve";
     private const string Play = "/api/v1/billing/google-play/catalog";
+
+    [Fact]
+    public void InheritedLimitsPreserveThePersistedAdmissionIdentity()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var profile = RuntimeProfileResolver.Resolve(config);
+        // Measured on 0c735b6 before store separation. Changing this value requires an
+        // explicit transition for existing databases, even after every host has stopped.
+        const string previous = "06972aee3a9b5f074b27283152d9b50d46782ecf027f6cf136f822946bb19f6d";
+        Assert.Equal(previous, RuntimeAdmissionIdentityFactory.Create(config, profile, "Testing").ConfigurationHash);
+        config["RateLimits:BillingAppleResolution:PermitLimit"] = "6";
+        Assert.NotEqual(previous, RuntimeAdmissionIdentityFactory.Create(config, profile, "Testing").ConfigurationHash);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("42")]
+    public void MatchingLimitsKeepTheExistingRuleButUseIndependentCounters(string? user)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        if (user is not null)
+            context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("kt_uid", user)], "Test"));
+
+        var options = new ApiRateLimitOptions();
+        options.BillingCatalog.PermitLimit = 4;
+        options.BillingCatalog.WindowSeconds = 90;
+        options.BillingAppleResolution.PermitLimit = 4;
+        var policies = new RequestRateLimitPolicies(Options.Create(options));
+        var play = policies.Endpoint(context, ApiRateLimitPolicies.BillingCatalog);
+        var apple = policies.Endpoint(context, ApiRateLimitPolicies.BillingAppleResolution);
+        Assert.Equal(play.Rule, apple.Rule);
+        Assert.Equal(new RateLimitRule("billing-catalog", 4, TimeSpan.FromSeconds(90)), play.Rule);
+        Assert.Single(policies.Rules, r => r.Name == play.Rule.Name);
+        Assert.DoesNotContain(policies.Rules, r => r.Name == ApiRateLimitPolicies.BillingAppleResolution);
+        Assert.Equal(policies.Global(context).CallerDigest, play.CallerDigest);
+        Assert.NotEqual(play.CallerDigest, apple.CallerDigest);
+        var otherHost = new RequestRateLimitPolicies(Options.Create(options));
+        Assert.Equal(apple, otherHost.Endpoint(context, ApiRateLimitPolicies.BillingAppleResolution));
+    }
 
     [Theory]
     [InlineData(Apple, Play)]
