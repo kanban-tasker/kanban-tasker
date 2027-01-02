@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "1.1.0",
+      "summary": "Kanban Tasker is now open source.",
+      "sections": [
+        {
+          "heading": "Explore the project",
+          "changes": [
+            "Read the code, suggest a change or contribute on GitHub. You can find the link anytime under Settings → About.",
+            "You can keep working locally without a server. For shared access, follow the self-hosting guide on GitHub."
+          ],
+          "link": "https://github.com/kanban-tasker/kanban-tasker",
+          "linkLabel": "View source on GitHub"
+        },
+        {
+          "heading": "Today and Calendar",
+          "changes": [
+            "All-day tasks keep the date you chose when you open them in the editor."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.0.1",
       "summary": "Your boards stay on this device.",
       "sections": [

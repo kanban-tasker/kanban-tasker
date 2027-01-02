@@ -354,6 +354,14 @@
                 </Grid>
             </Border>
 
+            <controls:SettingsCard Header="Source code" Description="Explore the Windows app and API, report an issue or contribute.">
+                <HyperlinkButton
+                    x:Name="SourceCodeLink"
+                    AutomationProperties.Name="View Kanban Tasker source code on GitHub"
+                    Content="View on GitHub"
+                    NavigateUri="https://github.com/kanban-tasker/kanban-tasker" />
+            </controls:SettingsCard>
+
             <controls:SettingsCard Description="Read the release notes for this and earlier versions, even offline." Header="What’s new">
                 <Button x:Name="WhatsNewButton" Click="WhatsNewButton_Click" Content="View release notes" />
             </controls:SettingsCard>
